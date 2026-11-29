@@ -1,9 +1,21 @@
 <?php
 require_once __DIR__.'/kontur_common.php';
+require_once __DIR__.'/invoice_agency_form.php';
 header('Cache-Control: no-store');
-session_start();
 $rand = isset($_GET['rand']) ? $_GET['rand'] : '';
 list($user, $invoice) = kontur_context($rand);
+$agency = voovi_agency_context($invoice['rand'], $invoice['inn'], $invoice['nomerschetks'], $invoice['url']);
+$showAgency = isset($agency['status']) && $agency['status'] === 'created';
+if (isset($_GET['view']) && $_GET['view'] === 'agency') {
+    if (!$showAgency) {
+        http_response_code(204);
+    } else {
+        header('Content-Type: text/html; charset=utf-8');
+        voovi_agency_render_standalone($invoice['rand'], $invoice, $user, $agency);
+    }
+    exit;
+}
+session_start();
 if (empty($_SESSION['kontur_csrf'])) {
     $_SESSION['kontur_csrf'] = bin2hex(openssl_random_pseudo_bytes(32));
 }
@@ -18,7 +30,8 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 ?>
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Счёт Контура · Voovi</title><link rel="stylesheet" href="/css/kontur-invoice.css?v=18"><link rel="stylesheet" href="/css/kontur-documents.css?v=3"></head>
+<title>Счёт Контура · Voovi</title><link rel="stylesheet" href="/css/kontur-invoice.css?v=18"><link rel="stylesheet" href="/css/kontur-documents.css?v=3">
+<?php voovi_agency_assets(); ?></head>
 <body><main id="kontur-app" data-inn="<?php echo kontur_h($invoice['inn']); ?>" data-rand="<?php echo kontur_h($rand); ?>" data-csrf="<?php echo kontur_h($csrf); ?>">
 <header>
     <nav class="kontur-header-links" aria-label="Навигация Voovi">
@@ -29,8 +42,8 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 </header>
 <div class="title"><p class="eyebrow">СЧЁТ КОНТУРА</p><h1>Счёт Контура</h1><p><?php echo kontur_h($invoice['name']); ?> · ИНН <?php echo kontur_h($invoice['inn']); ?></p><p class="muted">Счёт Voovi № <?php echo kontur_h($invoice['ns']); ?></p></div>
 <div id="message" role="status" aria-live="polite"></div>
-<section id="result" class="card" hidden></section>
-<section class="card manual-link" id="manual-link">
+<section id="result" class="card" data-kontur-controls hidden></section>
+<section class="card manual-link" id="manual-link" data-kontur-controls>
 <details id="manual-details"><summary>Присоединить существующий счёт Контура</summary>
 <label for="invoice-search">Номер счёта, ИНН или название плательщика</label>
 <input type="search" id="invoice-search" autocomplete="off" placeholder="Найти счёт Контура…">
@@ -38,7 +51,7 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 <div id="invoice-search-results" class="manual-results"></div>
 <button type="button" id="save-invoice-number" class="secondary" hidden></button>
 </details></section>
-<section class="card" id="selection"><div class="section-title"><span>01</span><h2>Добавление продуктов</h2></div>
+<section class="card" id="selection" data-kontur-controls><div class="section-title"><span>01</span><h2>Добавление продуктов</h2></div>
 <p class="hint" id="product-help">Выберите продукт и добавьте тарифы. Для добавления другого продукта выберите его здесь — позиции в счёте сохранятся.</p>
 <label id="product-label" class="sr-only">Продукт Контура</label>
 <div class="product-picker" id="product-picker">
@@ -51,7 +64,7 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 </div></div>
 <p id="account-status" class="hint" role="status"></p>
 </section>
-<section class="card" id="composition"><div class="section-title"><span>02</span><h2>Состав счёта</h2><span id="position-count" class="count" hidden></span></div>
+<section class="card" id="composition" data-kontur-controls><div class="section-title"><span>02</span><h2>Состав счёта</h2><span id="position-count" class="count" hidden></span></div>
 <div class="product-picker tariff-picker" id="tariff-picker">
 <button type="button" id="tariff-toggle" class="product-toggle" role="combobox" aria-label="Найти и добавить тариф" aria-haspopup="listbox" aria-expanded="false" aria-controls="tariff-options" disabled><span>＋ Найти и добавить тариф</span><span aria-hidden="true">⌄</span></button>
 <div id="tariff-menu" class="product-menu" hidden>
@@ -65,4 +78,7 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 <div class="issue-area">
 <button id="issue" type="button" disabled>Выставить счёт Контур</button>
 </div></div></section>
-</main><script src="/js/kontur-form-core.js?v=14" defer></script><script src="/js/kontur-documents.js?v=5" defer></script><script src="/js/kontur-invoice.js?v=33" defer></script></body></html>
+<div id="kontur-agency">
+    <?php if ($showAgency) { voovi_agency_render_standalone($invoice['rand'], $invoice, $user, $agency); } ?>
+</div>
+</main><script src="/js/kontur-form-core.js?v=14" defer></script><script src="/js/kontur-documents.js?v=5" defer></script><script src="/js/kontur-invoice.js?v=35" defer></script></body></html>

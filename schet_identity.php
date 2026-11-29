@@ -249,62 +249,6 @@ function voovi_replace_schet_tariffs($rand, $tariffs, $changes)
     voovi_schet_query("UPDATE schet SET `del`='1' WHERE id IN (".implode(',', array_map(function($row){return (int)$row['id'];}, $rows)).")");
 }
 
-function voovi_update_schet_agency($rand, $product, $data, $userId)
-{
-    // Пустой блок редактора означает «не изменять», а не удаление сохранённых АВ.
-    $replacements = array();
-    $modes = array('0', '1', '2', '3', '4');
-    $mainMode = isset($data['av']) ? (string)$data['av'] : '-1';
-    if (in_array($mainMode, $modes, true)) {
-        $services = !empty($data['dobusl']) && is_array($data['dobusl']) ? $data['dobusl'] : array('0');
-        foreach ($services as $service) {
-            if (!is_scalar($service) || !preg_match('/^-?[0-9]+$/D', (string)$service)) {
-                throw new VooviSchetException('Проверьте услуги для расчёта АВ.');
-            }
-            $replacements[''][] = array('mode'=>$mainMode, 'service'=>(string)$service,
-                'certificates'=>isset($data['sht']) ? $data['sht'] : '0');
-        }
-    }
-    $products = isset($data['dobprod']) && is_array($data['dobprod']) ? $data['dobprod'] : array();
-    foreach ($products as $index=>$additionalProduct) {
-        $mode = isset($data['avdob'][$index]) ? (string)$data['avdob'][$index] : '-1';
-        if (!in_array($mode, $modes, true) || (string)$additionalProduct === '0' || (string)$additionalProduct === '') { continue; }
-        if (!is_scalar($additionalProduct) || !preg_match('/^[1-9][0-9]*$/D', (string)$additionalProduct)) {
-            throw new VooviSchetException('Проверьте дополнительный продукт для расчёта АВ.');
-        }
-        $replacements[(string)$additionalProduct][] = array('mode'=>$mode, 'service'=>'0',
-            'certificates'=>isset($data['shtpr'][$index]) ? $data['shtpr'][$index] : '0');
-    }
-    if (!$replacements) { return; }
-    if (empty($GLOBALS['voovi_schet_transaction'])) { throw new VooviSchetException('Сохранение счёта не начато.'); }
-    $number = isset($data['nomerschetks']) ? trim((string)$data['nomerschetks']) : '';
-    if ($number === '' || $number === '0') { throw new VooviSchetException('Укажите номер счёта Контура для расчёта АВ.'); }
-    $invoiceWhere = "rand='".mysql_real_escape_string($rand)."' AND os_prod='".mysql_real_escape_string($product)."'";
-    foreach ($replacements as $additionalProduct=>$rows) {
-        // Основной продукт и каждый доппродукт меняются независимо; остальные строки не трогаем.
-        $scope = $additionalProduct === '' ? "COALESCE(dob_prod,'') IN ('','0')" :
-            "dob_prod='".mysql_real_escape_string((string)$additionalProduct)."'";
-        voovi_schet_query('DELETE FROM av WHERE '.$invoiceWhere.' AND '.$scope);
-        foreach ($rows as $row) {
-            $certificates = $row['certificates'] === '' ? '0' : (string)$row['certificates'];
-            if (!preg_match('/^[0-9]+$/D', $certificates)) { throw new VooviSchetException('Укажите целое количество сертификатов для расчёта АВ.'); }
-            $mode = $row['mode'];
-            $withoutAgency = $mode === '3' || $mode === '4';
-            $pagent = $mode === '0' ? $number.'L' : ($withoutAgency ? 'Без АВ' : '');
-            $sagent = $mode === '0' || $mode === '1' ? $number : ($withoutAgency ? 'Без АВ' : '');
-            $dagent = (int)$certificates > 0 ? ($withoutAgency ? 'Без АВ' : $number) : '';
-            $roles = ($pagent !== '' ? 1 : 0) + ($sagent !== '' ? 1 : 0) + ($dagent !== '' ? 1 : 0);
-            $values = array('os_prod'=>$product, 'dob_prod'=>(string)$additionalProduct,
-                'dobprodschet'=>$additionalProduct === '' ? '0' : $number.'dob', 'dob_usl'=>$row['service'],
-                'pagent'=>$pagent, 'sagent'=>$sagent, 'dagent'=>$dagent, 'shtsert'=>$certificates, 'chisrol'=>$roles,
-                'rand'=>$rand, 'schet'=>$number, 'summschet'=>isset($data['priceks']) ? $data['priceks'] : '0', 'kto'=>$userId);
-            $escaped = array();
-            foreach ($values as $value) { $escaped[] = "'".mysql_real_escape_string((string)$value)."'"; }
-            voovi_schet_query('INSERT INTO av (`'.implode('`,`', array_keys($values)).'`) VALUES ('.implode(',', $escaped).')');
-        }
-    }
-}
-
 function voovi_schet_render_error($error)
 {
     voovi_schet_rollback();
@@ -325,6 +269,7 @@ function voovi_schet_render_error($error)
         if (!form) return;
         form.removeAttribute("data-loading");
         Array.prototype.forEach.call(form.elements, function (input) {
+            if (!input.name) return;
             var key = input.name.replace(/\[\]$/, ""), value = values[key];
             if (input.type === "checkbox" || input.type === "radio") {
                 input.checked = Array.isArray(value) ? value.indexOf(input.value) !== -1 : String(value) === input.value;

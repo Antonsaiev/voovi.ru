@@ -85,7 +85,8 @@
     var summary=card.querySelector('summary');
     var target=summary.querySelector('.kontur-document-actions');
     if (target) target.remove();
-    if (invoice.status === 'created' && invoice.bill_id && window.renderKonturDocuments) {
+    if (invoice.status === 'created' && invoice.bill_id && window.renderKonturDocuments
+        && !(invoice.current && invoice.current.is_non_repayable === true)) {
       target=summary.appendChild(el('span', null, 'kontur-document-actions'));
       window.renderKonturDocuments(target, card.dataset.rand, card.dataset.csrf, link);
     } else if (link) summary.appendChild(link);

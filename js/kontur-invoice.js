@@ -10,6 +10,7 @@
   var payerId = null, catalogReady = false, calculateTimer = null, expiryTimer = null;
   var filteredProducts = [], activeProduct = -1, filteredTariffs = [], activeTariff = -1;
   var fieldSequence = 0, lastCalculationAt = 0, availabilityRunning=false, lastRejection=null, restoringDraft=false;
+  var konturControls = '[data-kontur-controls] :is(button, select, input)';
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, text, cls) {
     var node = document.createElement(tag);
@@ -64,7 +65,7 @@
   async function run(fn, recalculate) {
     if (busy) return;
     busy = true; app.setAttribute('aria-busy', 'true');
-    app.querySelectorAll('button,select,input').forEach(function (n) { n.disabled = true; });
+    app.querySelectorAll(konturControls).forEach(function (n) { n.disabled = true; });
     message('Загружаем…', 'wait');
     try { await fn(); } catch (error) { message(error.message, 'error'); }
     finally {
@@ -74,7 +75,7 @@
   }
   function updateControls() {
     $('selection').classList.toggle('has-product',Boolean($('product').value));
-    app.querySelectorAll('button,select,input').forEach(function (n) { n.disabled = busy || locked; });
+    app.querySelectorAll(konturControls).forEach(function (n) { n.disabled = busy || locked; });
     $('manual-link').querySelectorAll('button,input').forEach(function(n){n.disabled=busy || calculating || !manualAllowed;});
     $('product-toggle').disabled = busy || locked || !payerId;
     $('tariff-toggle').disabled = busy || locked || !offers.length || !catalogReady || positions.length >= 30;
@@ -422,6 +423,34 @@
     if (!$('tariff-picker').contains(e.target)) closeTariffs(false);
   });
   $('tariff-picker').addEventListener('focusout',function(e){if(!e.relatedTarget||!$('tariff-picker').contains(e.relatedTarget))closeTariffs(false);});
+  async function loadAgency() {
+    var container = $('kontur-agency');
+    if (container.querySelector('[data-invoice-agency]') || container.hasAttribute('aria-busy')) return;
+    container.setAttribute('aria-busy', 'true');
+    clear(container);
+    var note = el('p', 'Загружаем ожидания АВ…', 'hint');
+    note.setAttribute('role', 'status');
+    container.appendChild(note);
+    try {
+      var response = await fetch('/kontur_invoice.php?rand=' + encodeURIComponent(rand) + '&view=agency', {
+        credentials: 'same-origin', cache: 'no-store'
+      });
+      if (response.status === 204) throw new Error('Связь со счётом Контура пока не подтверждена.');
+      if (!response.ok) throw new Error('Не удалось загрузить ожидания АВ.');
+      container.innerHTML = await response.text();
+      window.VooviInvoiceAgency.mount(container);
+    } catch (error) {
+      clear(container);
+      note.textContent = error.message;
+      container.appendChild(note);
+      var retry = el('button', 'Загрузить ожидания АВ', 'secondary');
+      retry.type = 'button';
+      retry.addEventListener('click', loadAgency);
+      container.appendChild(retry);
+    } finally {
+      container.removeAttribute('aria-busy');
+    }
+  }
   function showInvoice(invoice) {
     if (!invoice) return;
     locked = ['sending', 'created', 'unknown', 'pending'].indexOf(invoice.status) >= 0;
@@ -433,6 +462,7 @@
     var box = $('result'); clear(box); box.hidden = !locked;
     $('selection').hidden = locked; $('composition').hidden = locked;
     if (!locked) return;
+    if (invoice.status === 'created') loadAgency();
     box.appendChild(el('span', labels[invoice.status] || 'Статус счёта уточняется', 'pill'));
     if(invoice.status==='pending')box.appendChild(el('p','Номер сохранён. Данные счёта появятся после загрузки из Контура.','hint'));
     (invoice.warnings || []).forEach(function(text){box.appendChild(el('p',text,'manual-warning'));});
@@ -453,7 +483,8 @@
     if (invoice.billing_url && invoice.status!=='rejected') {
       billing = el('a','Открыть в Биллинге Контура','billing-link'); billing.href=invoice.billing_url;billing.target='_blank';billing.rel='noopener';
     }
-    if (invoice.status === 'created' && invoice.bill_id && window.renderKonturDocuments) {
+    if (invoice.status === 'created' && invoice.bill_id && window.renderKonturDocuments
+        && !(invoice.current && invoice.current.is_non_repayable === true)) {
       window.renderKonturDocuments(box, rand, csrf, billing);
     } else if (billing) box.appendChild(billing);
     if (locked && invoice.current) {
@@ -518,9 +549,17 @@
       bills.forEach(function(bill){
         var row=el('tr');row.appendChild(el('td',bill.number));
         var payer=el('td',bill.payer_name || 'Плательщик не указан');payer.appendChild(el('small','ИНН '+(bill.payer_inn || 'не указан'),'hint'));
-        (bill.warnings || []).forEach(function(text){payer.appendChild(el('small',text,'manual-warning'));});row.appendChild(payer);row.appendChild(el('td',money(bill.amount)));
+        (bill.warnings || []).forEach(function(text){payer.appendChild(el('small',text,'manual-warning'));});
+        (bill.shared_voovi || []).forEach(function(shared) {
+          payer.appendChild(el('small','Счёт Voovi '+shared.number+' — '+(shared.roles.join(', ') || 'без настроенных ролей'),'hint'));
+        });
+        row.appendChild(payer);row.appendChild(el('td',money(bill.amount)));
         var cell=el('td'), button=el('button',(bill.warnings || []).length?'Привязать с отличиями':'Присоединить','secondary');button.type='button';
-        button.addEventListener('click',function(){attachInvoice({bill_id:bill.bill_id,confirm_mismatch:(bill.warnings || []).length>0});});cell.appendChild(button);row.appendChild(cell);table.appendChild(row);
+        button.addEventListener('click',function(){
+          var overlap=bill.agency_overlap || [];
+          if(overlap.length && !window.confirm('На другом счёте Voovi уже ожидаются роли '+overlap.join(', ')+'. Сохранить самостоятельные ожидания?'))return;
+          attachInvoice({bill_id:bill.bill_id,confirm_mismatch:(bill.warnings || []).length>0,confirm_agency_overlap:overlap.length>0});
+        });cell.appendChild(button);row.appendChild(cell);table.appendChild(row);
       });results.appendChild(table);
     }
     $('save-invoice-number').hidden=!form.canSaveNumber(query,bills,app.dataset.inn);

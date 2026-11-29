@@ -4,6 +4,7 @@ include 'conf.php';
 require_once 'schet_identity.php';
 require_once 'tarif_identity.php';
 require_once 'invoice_money.php';
+require_once __DIR__.'/invoice_agency_form.php';
 
 # проверка авторизации
 if (isset($_COOKIE['id']) and isset($_COOKIE['hash'])) 
@@ -954,477 +955,6 @@ if(isset($_POST['submitsch'])){
         $sujmdfhsd = $schetIdentity['kolichschet'];
         $schetNs = $schetIdentity['ns'];
         $_POST['shetrand'] = $shetrand;
-	    if($_GET['tip']==12 && $_POST['nomerschetks']!="")
-	{
-		/*echo'<script>alert('.$_POST['dobprod'].')</script>';*/
-		if($_POST['av']==0)
-		{
-			$pagent=$_POST['nomerschetks']."L";
-			$sagent=$_POST['nomerschetks'];
-			$chisrol=2;
-			if($_POST['sht']!="0"&&$_POST['sht']!="")
-			{
-				$dagent=$_POST['nomerschetks'];
-				$shtsert=$_POST['sht'];
-				$chisrol=3;
-			}
-			 $dop_yslygi = $_POST['dobusl'];
-        $count = count($dop_yslygi); //это количество элементов массива, для цикла.
-		for ($i=0; $i < $count; $i++)
-        {
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_usl`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_yslygi[$i]',
-		'$pagent',
-		'$sagent',
-		'$dagent',
-		'$shtsert',
-		'$chisrol',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		}
-		}
-		if($_POST['av']==1)
-		{
-			$sagent=$_POST['nomerschetks'];
-			$chisrol=1;
-			if($_POST['sht']!="0"&&$_POST['sht']!="")
-			{
-				$dagent=$_POST['nomerschetks'];
-				$shtsert=$_POST['sht'];
-				$chisrol=2;
-			}
-				 $dop_yslygi = $_POST['dobusl'];
-        $count = count($dop_yslygi); //это количество элементов массива, для цикла.
-		for ($i=0; $i < $count; $i++)
-        {
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_usl`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_yslygi[$i]',
-		'$pagent',
-		'$sagent',
-		'$dagent',
-		'$shtsert',
-		'$chisrol',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		}
-		}
-		if($_POST['av']==2)
-		{
-			if($_POST['sht']!="0"&&$_POST['sht']!="")
-			{
-				$dagent=$_POST['nomerschetks'];
-				$shtsert=$_POST['sht'];
-				$chisrol=1;
-			}
-			 $dop_yslygi = $_POST['dobusl'];
-        $count = count($dop_yslygi); //это количество элементов массива, для цикла.
-		for ($i=0; $i < $count; $i++)
-        {
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_usl`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_yslygi[$i]',
-		'$pagent',
-		'$sagent',
-		'$dagent',
-		'$shtsert',
-		'$chisrol',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		}
-		}
-		if($_POST['av']=="3")
-		{
-			$pagent="Без АВ";
-			$sagent="Без АВ";
-			$chisrol=2;
-			if($_POST['sht']!="0"&&$_POST['sht']!="")
-			{
-				$dagent="Без АВ";
-				$shtsert=$_POST['sht'];
-				$chisrol=3;
-			}
-			 $dop_yslygi = $_POST['dobusl'];
-        $count = count($dop_yslygi); //это количество элементов массива, для цикла.
-		for ($i=0; $i < $count; $i++)
-        {
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_usl`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_yslygi[$i]',
-		'$pagent',
-		'$sagent',
-		'$dagent',
-		'$shtsert',
-		'$chisrol',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		}
-		}
-        if($_POST['av']=="4")
-        {
-            $pagent="Без АВ";
-            $sagent="Без АВ";
-            $chisrol=2;
-            if($_POST['sht']!="0"&&$_POST['sht']!="")
-            {
-                $dagent="Без АВ";
-                $shtsert=$_POST['sht'];
-                $chisrol=3;
-            }
-            $dop_yslygi = $_POST['dobusl'];
-            $count = count($dop_yslygi); //это количество элементов массива, для цикла.
-            for ($i=0; $i < $count; $i++)
-            {
-                $azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_usl`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_yslygi[$i]',
-		'$pagent',
-		'$sagent',
-		'$dagent',
-		'$shtsert',
-		'$chisrol',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-                voovi_schet_query($azaza);
-            }
-        }
-		$dop_prod = $_POST['dobprod'];
-        $count = count($dop_prod);
-		$avdob = $_POST['avdob'];
-		$shtsertdd=$_POST['shtpr'];
-		if($count!=0)
-        {
-			for ($i=0; $i < $count; $i++)
-        {
-		if($avdob[$i]==0)
-		{
-			$dobprodschet=$_POST['nomerschetks']."dob";
-			$pagentd=$_POST['nomerschetks']."L";
-			$sagentd=$_POST['nomerschetks'];
-			$chisroldob=2;
-			if($shtsertdd[$i]!="0"&&$shtsertdd[$i]!="")
-			{
-				$dagentd=$_POST['nomerschetks'];
-				$shtsertd=$shtsertdd[$i];
-				$chisroldob=3;
-			}
-			 $dop_yslygi = $_POST['dobuslpr'];
-			  //это количество элементов массива, для цикла.
-		
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_prod`,
-		`dobprodschet`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_prod[$i]',
-		'$dobprodschet',
-		'$pagentd',
-		'$sagentd',
-		'$dagentd',
-		'$shtsertd',
-		'$chisroldob',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		    $pagentd="";
-			$sagentd="";
-			$chisroldob="";
-		    $dagentd="";
-		}
-		
-		if($avdob[$i]==1)
-		{
-			$dobprodschet=$_POST['nomerschetks']."dob";
-			$sagentd=$_POST['nomerschetks'];
-			$chisroldob=1;
-			if($shtsertdd[$i]!="0"&&$shtsertdd[$i]!="")
-			{
-				$dagentd=$_POST['nomerschetks'];
-				$shtsertd=$shtsertdd[$i];
-				$chisroldob=2;
-			}
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_prod`,
-		`dobprodschet`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_prod[$i]',
-		'$dobprodschet',
-		'$pagentd',
-		'$sagentd',
-		'$dagentd',
-		'$shtsertd',
-		'$chisroldob',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		    $pagentd="";
-			$sagentd="";
-			$chisroldob="";
-		    $dagentd="";
-		}
-
-		if($avdob[$i]==2)
-		{
-			$chisroldob=0;
-			if($shtsertdd[$i]!="0"&&$shtsertdd[$i]!="")
-			{
-				$dagentd=$_POST['nomerschetks'];
-				$shtsertd=$shtsertdd[$i];
-				$chisroldob=1;
-			}
-			$dobprodschet=$_POST['nomerschetks']."dob";
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_prod`,
-		`dobprodschet`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_prod[$i]',
-		'$dobprodschet',
-		'$pagentd',
-		'$sagentd',
-		'$dagentd',
-		'$shtsertd',
-		'$chisroldob',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		    $pagentd="";
-			$sagentd="";
-			$chisroldob="";
-		    $dagentd="";
-		}
-		if($avdob[$i]=="3")
-		{
-			$dobprodschet=$_POST['nomerschetks']."dob";
-			$pagentd="Без АВ";
-			$sagentd="Без АВ";
-			$chisroldob=2;
-			if($shtsertdd[$i]!="0"&&$shtsertdd[$i]!="")
-			{
-				$dagentd="Без АВ";
-				$shtsert=$shtsertdd[$i];
-				$chisroldob=3;
-			}
-				$azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_prod`,
-		`dobprodschet`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_prod[$i]',
-		'$dobprodschet',
-		'$pagentd',
-		'$sagentd',
-		'$dagentd',
-		'$shtsertd',
-		'$chisroldob',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-		    $pagentd="";
-			$sagentd="";
-			$chisroldob="";
-		    $dagentd="";
-		}
-        if($avdob[$i]=="4")
-            {
-                $dobprodschet=$_POST['nomerschetks']."dob";
-                $pagentd="Без АВ";
-                $sagentd="Без АВ";
-                $chisroldob=2;
-                if($shtsertdd[$i]!="0"&&$shtsertdd[$i]!="")
-                {
-                    $dagentd="Без АВ";
-                    $shtsert=$shtsertdd[$i];
-                    $chisroldob=3;
-                }
-                $azaza = "INSERT INTO `av` (
-			`os_prod`,
-			`dob_prod`,
-		`dobprodschet`,
-			`pagent`,
-			`sagent`,
-			`dagent`,
-			`shtsert`,
-			`chisrol`,
-			`rand`,
-			`schet`,
-			`summschet`,
-			`kto`
-		) VALUES (
-		'$_GET[parent]',
-		'$dop_prod[$i]',
-		'$dobprodschet',
-		'$pagentd',
-		'$sagentd',
-		'$dagentd',
-		'$shtsertd',
-		'$chisroldob',
-		'$_POST[shetrand]',
-		'$_POST[nomerschetks]',
-		'$_POST[priceks]',
-		'".$userdata['users_id']."'
-		)";
-                voovi_schet_query($azaza);
-                $pagentd="";
-                $sagentd="";
-                $chisroldob="";
-                $dagentd="";
-            }
-		}	
-			
-			
-	    
-       /* $dop_yslygi = $_POST['dobuslpr'];
-        $count = count($dop_yslygi); //это количество элементов массива, для цикла.
-				for ($i=0; $i < $count; $i++)
-        {
-					$azaza = "INSERT INTO `av` (
-		
-		
-		`dob_usl`,
-		`kto`
-		) VALUES (
-		
-		'$dop_yslygi[$i]',
-		'".$userdata['users_id']."'
-		)";
-		voovi_schet_query($azaza);
-        }*/
-		}
-    }
 	if($_POST['dog'] == 2){
 		if(!empty($_POST['checkl']))
 		{
@@ -1577,7 +1107,8 @@ if(isset($_POST['submitsch'])){
             . $_POST['dog'];
         error_log(date('Y-m-d H:i:s') . $messaeLog . PHP_EOL, 3, 'log/voovi.log');
             voovi_capture_invoice_prices($shetrand, $validatedTariffs);
-			voovi_schet_commit($shetrand);
+			voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], null);
+        voovi_schet_commit($shetrand);
         echo '<script type="text/javascript">';
 		echo 'window.location.href='.json_encode($newschetAfterCreateUrl).';';
 		echo '</script>';
@@ -1773,6 +1304,7 @@ if(isset($_POST['submitsch'])){
             . $_POST['dog'];
         error_log(date('Y-m-d H:i:s') . $messaeLog . PHP_EOL, 3, 'log/voovi.log');
         voovi_capture_invoice_prices($shetrand, $validatedTariffs);
+        voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], null);
         voovi_schet_commit($shetrand);
         echo '<script type="text/javascript">';
         echo 'window.location.href='.json_encode($newschetAfterCreateUrl).';';
@@ -1928,7 +1460,8 @@ if(isset($_POST['submitsch'])){
                 . $_POST['dog'];
             error_log(date('Y-m-d H:i:s') . $messaeLog . PHP_EOL, 3, 'log/voovi.log');
             voovi_capture_invoice_prices($shetrand, $validatedTariffs);
-            voovi_schet_commit($shetrand);
+            voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], null);
+        voovi_schet_commit($shetrand);
         echo '<script type="text/javascript">';
             echo 'window.location.href='.json_encode($newschetAfterCreateUrl).';';
             echo '</script>';
@@ -1960,8 +1493,12 @@ if(isset($_POST['submitsave'])){
 voovi_schet_query($aktivn);
 
 if (voovi_schet_has_registered_goods($shetrand)) { throw new VooviSchetException('К счёту привязаны товары. Сначала отвяжите их в рег. карте.'); }
-if ((string)$_GET['tip'] === '12') {
-    voovi_update_schet_agency($shetrand, $newschetProductId, $_POST, $userdata['users_id']);
+$previousAgency = null;
+if (isset($_POST['agency_payload'])) {
+    $previousAgencyHeader = voovi_agency_invoice_header($shetrand);
+    $previousAgency = voovi_agency_context($shetrand, $previousAgencyHeader['inn'],
+        $previousAgencyHeader['nomerschetks'], $previousAgencyHeader['url']);
+    $previousAgency['requisites'] = $previousAgencyHeader;
 }
 
 $ogrn = "SELECT * FROM ogrn WHERE id =".$_GET['id'];
@@ -1996,6 +1533,7 @@ voovi_replace_schet_tariffs($shetrand, $validatedTariffs, $changes);
         . $_POST['dog'];
     error_log(date('Y-m-d H:i:s') . ' ' . $messaeLog . PHP_EOL, 3, 'log/voovi.log');
 voovi_capture_invoice_prices($shetrand, $validatedTariffs);
+voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], $previousAgency);
 voovi_schet_commit($shetrand);
 echo '<script type="text/javascript">';
 echo 'window.location.href="/kartklient.php?id='.$_GET['id'].'";';
@@ -2066,7 +1604,11 @@ if (count($newschetOldSchetOptions) > 0) {
 
 <div class="newschet-mode-row">
 <span class="newschet-mode-label" id="newschet-mode-label">Режим счёта</span>
-<?php $newschetInitialMode = count($newschetOldSchetOptions) > 0 ? '2' : '1'; ?>
+<?php
+$fromRenewal = isset($_GET['oldns']) && is_string($_GET['oldns']) && trim($_GET['oldns']) !== '';
+$editingRenewal = isset($_GET['rand'], $pestar['prodlen']) && (string)$pestar['prodlen'] === '1';
+$newschetInitialMode = $fromRenewal || $editingRenewal ? '2' : '1';
+?>
 <input type="hidden" id="idprodkschet" name="schet_mode" value="<?php echo $newschetInitialMode; ?>">
 <div class="newschet-mode-switch" role="group" aria-labelledby="newschet-mode-label">
     <button type="button" class="newschet-mode-button" data-mode="1" aria-pressed="<?php echo $newschetInitialMode === '1' ? 'true' : 'false'; ?>">Новый</button>
@@ -2404,203 +1946,12 @@ while ($row1 = mysql_fetch_array($query1)) {
     $("#aallsumm").val(amount);
 }
 </script>
-<?if ($_GET['tip']==12){?>
-<div class="av newschet-av" id="agent">
-<div class="form-control newschet-av-panel newschet-av-row" style="height: auto;float: left;">
-<label class="newschet-av-product"><span>ОП</span><strong><?php
-$id = (int)$_GET['parent']; // приводим к int
-$person = mysql_fetch_assoc(mysql_query("SELECT * FROM `produkti` WHERE id = $id"));
-echo newschet_h($person['name']);
-?></strong></label>
-<div class="newschet-av-field newschet-av-type" style="
-    width: 25%;
-    height: 50px;
-    float: left;
-">
-<label style="
-  width: 30%;
-    text-align: left;
-	padding-top:7px;
-"> Тип оп&nbsp;&nbsp;&nbsp;&nbsp;</label>
-<select style="
-    width: 53%;
-    font-size: 15pt;
-    margin-top: 7px;
-    padding-top: 4px;
-    padding-bottom: 4px;margin-left: 40px;" id="av" name="av">
-<option value="-1" selected><?php echo isset($_GET['rand']) ? 'Не изменять АВ' : ''; ?></option>
-<option value="0">Новый</option>
-<option value="1">Продление</option>
-<option value="2">Удл.личности от контура</option>
-<option value="3">Ускор.удл.личности</option>
-<option value="4">Бесплатно</option>
-</select>
-</div>
-<div class="newschet-av-field newschet-av-services" style="
-    width: 35%;
-    height: auto;
-    float: left;
-	display:none;
-" id="dobusl">
-<label style="
-  width: 50%;
-    text-align: left;
-	padding-top:7px;
-">Услуги в счете ОП&nbsp;&nbsp;&nbsp;&nbsp;</label>
- <div style="
-    width: 50%;
-    font-size: 15pt;
-
-    padding-top: 4px;
-    padding-bottom: 4px;float: left;" id="dobusll">
-<select style="
-    width: 100%;
-    font-size: 15pt;
-    margin-top: 7px;
-    padding-top: 4px;
-    padding-bottom: 4px;" name="dobusl[]" id="dobuslll" >
-	<option value="0"selected></option>
- <?$r=mysql_query("SELECT * from dobusl ");
-   while($res = mysql_fetch_assoc($r)) :?>	  
-  <option value="<?php echo $res['id'];?>"><?php echo htmlspecialchars($res['dobuslnaim']);?></option>
-    <?php endwhile; ?>
-</select>
-</div>
-</div>
-<div class="newschet-av-field newschet-av-sht" style="
-    
-    width: 15%;
-    height: 50px;
-    float: left;
-    margin-left: 0px;
-    padding-left: 10px;
-	display:none;
-
-" id="shtsert">
-<label style="
-  
-  width: 60%;
-  text-align: left;
-  padding-top:7px;
-
-">ШТ. эцп&nbsp;&nbsp;&nbsp;&nbsp;</label>
-<input class="form-control" style="width:50px;float: left;margin-top: 10px;font-size: 15pt;
-    text-align: center;" id="sht" name="sht"></input>
-</div>
-</div>
-
-<div class="form-control newschet-av-panel" style="height: auto;float: left;" id="dobp">
-<div class="newschet-dp-row" style="
-    height: auto;
-    float: left;
-    width: 100%;
-" id="dobpp">
-<div class="newschet-av-field newschet-dp-product" style="
-    width: 25%;
-    height: auto;
-	float: left;
-" id="dobpr">
-<button type="button" class="newschet-add-dp-button" onclick="newschetAddDpRow(this)">+ дп</button>
-<label style="
-    width: 40%;
-    padding-top: 5px;
-">дп</label>
-<div class="newschet-dp-select-wrap">
-<select style="
-    width: 53%;
-    margin-left: 10px;
-    margin-top: 8px;
-    font-size: 15pt;
-    padding-top: 4px;
-    padding-bottom: 4px;
-" name="dobprod[]" id="dobprod" class="dobprod">
-<option value="0"selected></option>
-<?$r=mysql_query("SELECT * from dobprod");
-   while($res = mysql_fetch_assoc($r)) :?>	  
-  <option value="<?php echo $res['id'];?>"><?php echo htmlspecialchars($res['dobprodnaim']);?></option>
-    <?php endwhile; ?>
-</select>
-</div>
-</div>
-<div class="newschet-av-field newschet-dp-type" style="
-    width: 25%;
-    height: 50px;
-    float: left;
-	display:none;
-" id="dobppr" class="dobppr">
-<label style="
-  
-  width: 39%;
-  text-align: left;
-  padding-top:7px;
-
-">Тип дп&nbsp;&nbsp;&nbsp;&nbsp;</label>
-<select style="
-  width: 53%;
-    font-size: 15pt;
-    margin-top: 7px;
-    padding-top: 4px;
-    padding-bottom: 4px;
-    margin-left: 6px;" id="avdob" name="avdob[]" class="avdob">
-<option value="-1"selected></option>
-<option value="0">Новый</option>
-<option value="1">Продление</option>
-<option value="2">Удл.личности от контура</option>
-<option value="3">Ускор.удл.личности</option>
-<option value="4">Бесплатно</option>
-</select>
-</div>
-<div class="newschet-av-field newschet-av-services newschet-dp-services" style="
- width: 35%; height: auto; float: left; display: none;" id="dobuslpr">
-<label style="
-  width: 50%;
-    text-align: left;
-	padding-top:7px;
-">Услуги в счете ДП&nbsp;&nbsp;&nbsp;&nbsp;</label>
- <div style="
-    width: 50%;
-    font-size: 15pt;
-
-    padding-top: 4px;
-    padding-bottom: 4px;float: left;" id="dobuslprl">
-<select style="
-    width: 100%;
-    font-size: 15pt;
-    margin-top: 7px;
-    padding-top: 4px;
-    padding-bottom: 4px;" name="dobuslpr[]" id="dobusllpr">
-	<option value="-1" selected></option>
- <?$r=mysql_query("SELECT * from dobusl ");
-   while($res = mysql_fetch_assoc($r)) :?>	  
-  <option value="<?php echo $res['id'];?>"><?php echo htmlspecialchars($res['dobuslnaim']);?></option>
-    <?php endwhile; ?>
-</select>
-</div>
-</div>
-<div class="newschet-av-field newschet-dp-sht" style="
-    
-    width: 15%;
-    height: 50px;
-    float: left;
-    margin-left: 0px;
-    padding-left: 10px;
-	display:none;
-
-" id="shtsertpr">
-<label style="
-  
-  width: 60%;
-  text-align: left;
-  padding-top:7px;
-
-">ШТ. эцп&nbsp;&nbsp;&nbsp;&nbsp;</label>
-<input class="form-control" style="width:50px;float: left;margin-top: 10px;font-size: 15pt;
-    text-align: center;" id="shtpr" name="shtpr[]" value="0"></input>
-</div>
-</div>
-</div>
-</div>
-<?}?>
+<?php
+voovi_agency_assets();
+voovi_agency_render(isset($_GET['rand']) ? (string)$pestar['rand'] : '', $newschetProductId,
+    $newschetClientId, $newschetClient['inn'], isset($pdepo['nomerschetks']) ? $pdepo['nomerschetks'] : '',
+    isset($pdepo['url']) ? $pdepo['url'] : '', $userdata, true);
+?>
 <?php 
 
 
@@ -2736,156 +2087,6 @@ echo '
         });
     }
 
-    function newschetDpRow(element) {
-        return $(element).closest(".newschet-dp-row, #dobpp");
-    }
-
-    function newschetDpValue(row, selector) {
-        var control = $(row).find(selector).first();
-        return control.length ? control.val() : "";
-    }
-
-    function newschetSetDpProductState(row) {
-        row = $(row);
-        var productValue = newschetDpValue(row, 'select[name="dobprod[]"]');
-        var typeBlock = row.find("#dobppr").first();
-        var serviceBlock = row.find("#dobuslpr").first();
-        var shtBlock = row.find("#shtsertpr").first();
-
-        if (productValue && productValue !== "0" && productValue !== "-1") {
-            newschetShow(typeBlock);
-        } else {
-            newschetHide(typeBlock);
-            newschetHide(serviceBlock);
-            newschetHide(shtBlock);
-        }
-    }
-
-    function newschetSetDpTypeState(row) {
-        row = $(row);
-        var productValue = newschetDpValue(row, 'select[name="dobprod[]"]');
-        var typeValue = newschetDpValue(row, 'select[name="avdob[]"]');
-        var serviceBlock = row.find("#dobuslpr").first();
-        var shtBlock = row.find("#shtsertpr").first();
-
-        if (!productValue || productValue === "0" || productValue === "-1" || typeValue === "4" || typeValue === "-1" || typeValue === "") {
-            newschetHide(serviceBlock);
-            newschetHide(shtBlock);
-            return;
-        }
-
-        if (typeValue === "0" || typeValue === "1") {
-            newschetShow(serviceBlock);
-        } else {
-            newschetHide(serviceBlock);
-        }
-        newschetShow(shtBlock);
-    }
-
-    function newschetResetDpRow(row) {
-        row = $(row);
-        row.find('select[name="dobprod[]"]').first().val("0");
-        row.find('select[name="avdob[]"]').first().val("-1");
-        row.find('input[name="shtpr[]"]').first().val("0");
-        row.find('select[name="dobuslpr[]"]').not(":first").remove();
-        row.find('select[name="dobuslpr[]"]').first().val("-1");
-        newschetSetDpProductState(row);
-        newschetSetDpTypeState(row);
-    }
-
-    function newschetIsEmptyServiceValue(value) {
-        return value === "" || value === "0" || value === "-1" || typeof value === "undefined";
-    }
-
-    function newschetNormalizeServiceSelects(holder, selector, emptyValue) {
-        holder = $(holder);
-        var selects = holder.find(selector);
-        var emptySelects;
-        var newSelect;
-
-        if (!selects.length) {
-            return;
-        }
-
-        emptySelects = selects.filter(function () {
-            return newschetIsEmptyServiceValue($(this).val());
-        });
-
-        if (emptySelects.length > 1) {
-            emptySelects.slice(1).remove();
-        }
-
-        selects = holder.find(selector);
-        emptySelects = selects.filter(function () {
-            return newschetIsEmptyServiceValue($(this).val());
-        });
-
-        if (!emptySelects.length) {
-            newSelect = selects.first().clone(false, false);
-            newSelect.val(emptyValue);
-            holder.append(newSelect);
-        }
-    }
-
-    function newschetPrepareServiceHolderForSubmit(holder, selector) {
-        holder = $(holder);
-        var selects = holder.find(selector);
-        var hasSelected = false;
-
-        selects.prop("disabled", false);
-        selects.each(function () {
-            if (!newschetIsEmptyServiceValue($(this).val())) {
-                hasSelected = true;
-            }
-        });
-
-        if (hasSelected) {
-            selects.filter(function () {
-                return newschetIsEmptyServiceValue($(this).val());
-            }).prop("disabled", true);
-        }
-    }
-
-    window.newschetPrepareServicesForSubmit = function () {
-        newschetPrepareServiceHolderForSubmit($("#dobusll"), 'select[name="dobusl[]"]');
-        $(".newschet-dp-row, #dobpp").each(function () {
-            newschetPrepareServiceHolderForSubmit($(this).find("#dobuslprl").first(), 'select[name="dobuslpr[]"]');
-        });
-    };
-
-    window.newschetAddDpRow = function (button) {
-        var sourceRow = newschetDpRow(button);
-        if (!sourceRow.length) {
-            sourceRow = $(".newschet-dp-row, #dobpp").last();
-        }
-        if (!sourceRow.length) {
-            return;
-        }
-
-        var newRow = sourceRow.clone(false, false);
-        newschetResetDpRow(newRow);
-        sourceRow.closest("#dobp").append(newRow);
-        newRow.find('select[name="dobprod[]"]').first().focus();
-    };
-
-    function newschetSetMainAvState() {
-        var value = $("#av").val();
-        if (value === "0" || value === "1") {
-            newschetShow($("#dobusl"));
-            newschetShow($("#shtsert"));
-        } else if (value === "2" || value === "3") {
-            newschetHide($("#dobusl"));
-            newschetShow($("#shtsert"));
-        } else {
-            newschetHide($("#dobusl"));
-            newschetHide($("#shtsert"));
-        }
-    }
-
-    function newschetShowAgentBlock() {
-        $("#agent").show();
-    }
-
     $(document).ready(function () {
         var oldCheckTimer = null;
 
@@ -2925,31 +2126,6 @@ echo '
             newschetCheckOldSchet();
         }
 
-        if (<?php echo intval($_GET['tip']); ?> === 12) {
-            newschetShowAgentBlock();
-            newschetSetMainAvState();
-            $(".newschet-dp-row, #dobpp").each(function () {
-                newschetSetDpProductState(this);
-                newschetSetDpTypeState(this);
-            });
-
-            $("#av").on("change", newschetSetMainAvState);
-            $("#dobusl").on("change", 'select[name="dobusl[]"]', function () {
-                newschetNormalizeServiceSelects($("#dobusll"), 'select[name="dobusl[]"]', "0");
-            });
-            $("body").on("change", ".dobprod", function () {
-                var row = newschetDpRow(this);
-                newschetSetDpProductState(row);
-                newschetSetDpTypeState(row);
-            });
-            $("body").on("change", ".avdob", function () {
-                newschetSetDpTypeState(newschetDpRow(this));
-            });
-            $("body").on("change", 'select[name="dobuslpr[]"]', function () {
-                var row = newschetDpRow(this);
-                newschetNormalizeServiceSelects(row.find("#dobuslprl").first(), 'select[name="dobuslpr[]"]', "-1");
-            });
-        }
     });
 })();
 </script>
@@ -3009,10 +2185,6 @@ error_log(date('Y-m-d H:i:s') . ' ' . $messaeLog . PHP_EOL, 3, 'log/voovi.log');
                     form.reportValidity();
                 }
                 return false;
-            }
-
-            if (window.newschetPrepareServicesForSubmit) {
-                window.newschetPrepareServicesForSubmit();
             }
 
             form.setAttribute('data-loading', '1');

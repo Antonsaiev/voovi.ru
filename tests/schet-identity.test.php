@@ -209,6 +209,7 @@ try {
         $newschetProductId = 1; $newschetClientId = 1; $schetFormScope = $page.':1:1';
         if (isset($_GET['rand'])) { $pestar = mysql_fetch_assoc(identity_test_query("SELECT * FROM schet WHERE rand='".mysql_real_escape_string($_GET['rand'])."' AND `del`='0' ORDER BY id LIMIT 1")); }
         require dirname(__DIR__).'/tarif_identity.php';
+        require_once dirname(__DIR__).'/invoice_agency.php';
         $script = file_get_contents(dirname(__DIR__).'/'.$page);
         // Создание проверяем с sql_mode='' из conf.php; прежние проверки редактирования остаются строгими.
         if (isset($_POST['submitsch'])) { identity_test_query("SET SESSION sql_mode=''"); }

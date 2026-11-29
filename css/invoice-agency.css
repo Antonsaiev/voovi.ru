@@ -1,0 +1,190 @@
+.invoice-agency {
+    --agency-ink: #172d3e;
+    --agency-muted: #506675;
+    --agency-border: #dbe5eb;
+    --agency-surface: #f5f8fa;
+    --agency-accent: #17659b;
+    --agency-selected: #edf6fc;
+    --agency-danger: #9d3d33;
+    clear: both;
+    container-type: inline-size;
+    margin: 22px 0;
+    color: var(--agency-ink);
+    line-height: 1.45;
+}
+.invoice-agency [hidden] { display: none !important; }
+.invoice-agency [data-agency-panel] {
+    padding: clamp(14px, 2.5vw, 24px);
+    border: 1px solid var(--agency-border);
+    border-radius: 14px;
+    background: #fff;
+}
+.invoice-agency .agency-heading { display: block; margin: 0 0 16px; }
+.invoice-agency h3 { margin: 0; color: var(--agency-ink); font-size: 20px; font-weight: 700; line-height: 1.2; }
+.invoice-agency .agency-status { margin: 7px 0 0; color: var(--agency-muted); font-size: 13px; }
+.invoice-agency .agency-status:empty,
+.invoice-agency .agency-state-help:empty { display: none; }
+
+.invoice-agency .agency-positions { display: grid; gap: 12px; }
+.invoice-agency .agency-position {
+    position: relative;
+    min-width: 0;
+    margin: 0;
+    padding: 13px;
+    border: 1px solid var(--agency-border);
+    border-radius: 10px;
+    background: var(--agency-surface);
+}
+.invoice-agency .agency-position[data-agency-additional] { background: #fff; }
+.invoice-agency .agency-position legend {
+    display: block;
+    float: left;
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+    color: var(--agency-ink);
+    font-size: 15px;
+    font-weight: 700;
+}
+.invoice-agency .agency-position[data-agency-additional] legend { padding-right: 36px; }
+.invoice-agency .agency-controls {
+    clear: both;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 9px 12px;
+}
+.invoice-agency .agency-field {
+    display: grid;
+    flex: 1 1 145px;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    color: var(--agency-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+.invoice-agency .agency-state-field { flex: 0 1 202px; }
+.invoice-agency .agency-field .form-control {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 36px;
+    margin: 0;
+    padding: 5px 9px;
+    border: 1px solid #c9d7e0;
+    border-radius: 7px;
+    background-color: #fff;
+    color: var(--agency-ink);
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+}
+.invoice-agency .agency-roles {
+    display: grid;
+    clear: both;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    margin-top: 10px;
+}
+.invoice-agency .agency-role {
+    display: flex;
+    min-width: 0;
+    min-height: 42px;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 7px 8px;
+    border: 1px solid var(--agency-border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--agency-ink);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.invoice-agency .agency-role:hover { border-color: #8fb8d3; }
+.invoice-agency .agency-role:has(input:checked) {
+    border-color: #76a9ce;
+    background: var(--agency-selected);
+    color: #124e78;
+}
+.invoice-agency .agency-role input[type=checkbox] {
+    display: inline-block;
+    flex: 0 0 15px;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--agency-accent);
+}
+.invoice-agency .agency-role-code { color: var(--agency-accent); font-size: 13px; }
+.invoice-agency .agency-certificates { grid-column: 1 / -1; width: min(100%, 140px); margin-top: 3px; }
+.invoice-agency .agency-state-help,
+.invoice-agency .agency-removal { margin: 8px 0 0; color: var(--agency-muted); font-size: 12px; }
+.invoice-agency .agency-removal { clear: both; }
+.invoice-agency .agency-removal button { margin-left: 6px; }
+
+.invoice-agency details { margin: 0 0 12px; padding: 0; border: 1px solid var(--agency-border); border-radius: 8px; }
+.invoice-agency details summary {
+    padding: 8px 11px;
+    color: var(--agency-ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.invoice-agency .agency-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 4px;
+    padding: 1px 5px;
+    border-radius: 12px;
+    background: var(--agency-surface);
+    color: var(--agency-muted);
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+}
+.invoice-agency .agency-siblings ul { margin: 0 0 9px; padding-left: 28px; font-size: 13px; }
+.invoice-agency .agency-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.invoice-agency .agency-button {
+    appearance: none;
+    min-height: 36px;
+    margin-top: 0;
+    padding: 6px 11px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.invoice-agency .agency-button-secondary { border-color: #c9d7e0; background: #fff; color: var(--agency-accent); }
+.invoice-agency .agency-button-secondary:hover { background: var(--agency-selected); border-color: #94b6ce; }
+.invoice-agency .agency-button-remove {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    display: grid;
+    width: 36px;
+    min-height: 36px;
+    place-items: center;
+    padding: 0;
+    color: var(--agency-danger);
+    font-size: 23px;
+    line-height: 1;
+}
+.invoice-agency .agency-button-remove:hover { background: #fff1ee; }
+.invoice-agency .agency-button-link { color: var(--agency-muted); }
+.invoice-agency .agency-button-link:hover { background: var(--agency-surface); }
+.invoice-agency .agency-button:disabled { opacity: .55; cursor: default; }
+.invoice-agency .agency-dirty { color: var(--agency-muted); font-size: 12px; }
+.invoice-agency .agency-error { margin: 12px 0 0; color: var(--agency-danger); font-size: 13px; }
+.invoice-agency .agency-position[data-agency-invalid] { border-color: #c77265; }
+.invoice-agency :focus-visible { outline: 2px solid var(--agency-accent); outline-offset: 2px; }
+
+@container (max-width: 510px) {
+    .invoice-agency .agency-roles { grid-template-columns: 1fr; }
+    .invoice-agency .agency-field { flex-basis: 100%; }
+}

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../invoice_agency.php';
 // Подключается только из scratch-suite: проверяем реальный POST-блок myogrn.php.
 foreach (array('gen','tell','agent','oplachen','date_op','akt_date','doljen','doljenop',
     'gotov','status','tipprod','dataprod','datasert','date_schet','custom_metadata','datebron') as $field) {
@@ -70,41 +71,39 @@ $agencyRows = function() use ($sourceSql) {
     return $result;
 };
 $agencyBefore = $agencyRows();
-$agencyForm = $form; $agencyForm['get']['tip'] = '12';
-$agencyForm['post'] += array('av'=>'-1','dobprod'=>array('0'),'avdob'=>array('-1'));
+identity_test_query("ALTER TABLE bills ADD COLUMN id INT NOT NULL DEFAULT 1, ADD COLUMN Number VARCHAR(100),
+    ADD COLUMN PayerInn VARCHAR(30), ADD COLUMN status VARCHAR(24), ADD COLUMN IsVisibleToPartner INT NULL");
+identity_test_query("UPDATE bills SET Number='s-fixture',PayerInn='fixture',status='created' WHERE BillId='shared-bill'");
+identity_test_query("UPDATE schet SET inn='fixture' WHERE rand='".$sourceSql."'");
+$agencyForm = $form;
+$agencyForm['post']['url'] = '';
+$agencyForm['post']['agency_payload'] = '[]';
 $output = $runEdit($agencyForm);
 identity_test_require(strpos($output,'schetSaveError') === false && $agencyRows() === $agencyBefore,
     'Пустой блок успешного PHP-редактирования удалил или изменил прежние АВ');
-foreach (array('0','1','2','3','4') as $mode) {
-    $agencyForm['post']['av'] = $mode;
-    $agencyForm['post']['dobusl'] = array('2','3'); $agencyForm['post']['sht'] = '2';
-    $output = $runEdit($agencyForm);
-    $after = $agencyRows();
-    $extras = array_values(array_filter($after, function($row) { return $row['dob_prod'] !== ''; }));
-    identity_test_require(strpos($output,'schetSaveError') === false && $extras === array_slice($agencyBefore,1),
-        'Изменение основного АВ удалило или изменило дополнительные продукты');
-    $main = array_values(array_filter($after, function($row) { return $row['dob_prod'] === ''; }));
-    identity_test_require(count($main) === 2 && array_column($main,'dob_usl') === array('2','3'),
-        'Явный выбор АВ не сохранил все выбранные услуги');
-    $expectedRoles = array('0'=>array('s-fixtureL','s-fixture','s-fixture','3'),
-        '1'=>array('','s-fixture','s-fixture','2'), '2'=>array('','','s-fixture','1'),
-        '3'=>array('Без АВ','Без АВ','Без АВ','3'), '4'=>array('Без АВ','Без АВ','Без АВ','3'));
-    identity_test_require(array($main[0]['pagent'],$main[0]['sagent'],$main[0]['dagent'],$main[0]['chisrol']) === $expectedRoles[$mode]
-        && $main[0]['shtsert'] === '2', 'Изменились роли или количество сертификатов в режиме АВ '.$mode);
-}
-$mainBefore = $main;
-$agencyForm['post']['av'] = '-1';
-$agencyForm['post']['dobprod'] = array('16','17');
-$agencyForm['post']['avdob'] = array('1','-1'); $agencyForm['post']['shtpr'] = array('0','0');
+
+$agencyForm['post']['agency_payload'] = json_encode(array(array(
+    'id'=>$agencyBefore[0]['id'], 'state'=>'expected', 'roles'=>array('D'),
+    'extra'=>0, 'service'=>0, 'certificates'=>2)));
 $output = $runEdit($agencyForm);
 $after = $agencyRows();
-$main = array_values(array_filter($after, function($row) { return $row['dob_prod'] === ''; }));
-$unchangedExtra = array_values(array_filter($after, function($row) { return $row['dob_prod'] === '17'; }));
-identity_test_require(strpos($output,'schetSaveError') === false && $main === $mainBefore && $unchangedExtra === array($agencyBefore[2]),
-    'Изменение одного доппродукта затронуло основной АВ или другой доппродукт');
-identity_test_require((int)identity_test_scalar("SELECT COUNT(*) FROM av WHERE rand='".$sourceSql.
-    "' AND dob_prod='16' AND pagent='' AND sagent='s-fixture' AND chisrol='1'") === 1,
-    'Явный выбор доппродукта не заменил его АВ');
+identity_test_require(strpos($output,'schetSaveError') === false && array_slice($after,1) === array_slice($agencyBefore,1),
+    'Изменение основного АВ затронуло дополнительные продукты');
+identity_test_require($after[0]['id'] === $agencyBefore[0]['id'] && $after[0]['pagent'] === '' &&
+    $after[0]['sagent'] === '' && $after[0]['dagent'] === 's-fixture' && $after[0]['shtsert'] === '2' &&
+    $after[0]['schetav'] === 'main-report' && $after[0]['is_commission_processed'] === '1',
+    'D должен сохраняться отдельно от L и S вместе со служебными отметками');
+
+$agencyForm['post']['agency_payload'] = json_encode(array(array(
+    'id'=>$after[1]['id'], 'state'=>'expected', 'roles'=>array('S'),
+    'extra'=>16, 'service'=>0, 'certificates'=>0)));
+$output = $runEdit($agencyForm);
+$afterExtra = $agencyRows();
+identity_test_require(strpos($output,'schetSaveError') === false && $afterExtra[0] === $after[0] &&
+    $afterExtra[2] === $agencyBefore[2] && $afterExtra[1]['sagent'] === 's-fixture' &&
+    $afterExtra[1]['pagent'] === '' && $afterExtra[1]['chisrol'] === '1',
+    'Сохранение доппродукта затронуло другие строки или сохранило неверные роли');
+identity_test_query("DELETE FROM bills_voovi_links WHERE schet_rand='".$sourceSql."'");
 identity_test_query("DELETE FROM av WHERE rand='".$sourceSql."'");
 
 // Печать использует сохранённый итог даже после изменения текущего каталога.
