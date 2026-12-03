@@ -5,7 +5,7 @@ header('Cache-Control: no-store');
 $rand = isset($_GET['rand']) ? $_GET['rand'] : '';
 list($user, $invoice) = kontur_context($rand);
 $agency = voovi_agency_context($invoice['rand'], $invoice['inn'], $invoice['nomerschetks'], $invoice['url']);
-$showAgency = isset($agency['status']) && $agency['status'] === 'created';
+$showAgency = $agency['state'] === 'kontur' && ($agency['intent'] || $agency['bill'] !== '');
 if (isset($_GET['view']) && $_GET['view'] === 'agency') {
     if (!$showAgency) {
         http_response_code(204);
@@ -81,4 +81,4 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 <div id="kontur-agency">
     <?php if ($showAgency) { voovi_agency_render_standalone($invoice['rand'], $invoice, $user, $agency); } ?>
 </div>
-</main><script src="/js/kontur-form-core.js?v=14" defer></script><script src="/js/kontur-documents.js?v=5" defer></script><script src="/js/kontur-invoice.js?v=35" defer></script></body></html>
+</main><script src="/js/kontur-form-core.js?v=14" defer></script><script src="/js/kontur-documents.js?v=5" defer></script><script src="/js/kontur-invoice.js?v=37" defer></script></body></html>

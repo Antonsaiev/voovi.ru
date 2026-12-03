@@ -423,9 +423,19 @@
     if (!$('tariff-picker').contains(e.target)) closeTariffs(false);
   });
   $('tariff-picker').addEventListener('focusout',function(e){if(!e.relatedTarget||!$('tariff-picker').contains(e.relatedTarget))closeTariffs(false);});
-  async function loadAgency() {
+  async function loadAgency(invoice) {
     var container = $('kontur-agency');
-    if (container.querySelector('[data-invoice-agency]') || container.hasAttribute('aria-busy')) return;
+    var editor = container.querySelector('[data-invoice-agency]');
+    if (editor) {
+      editor.dataset.creating = '0';
+      editor.querySelector('[data-agency-cancel]').hidden = true;
+      if (invoice && invoice.bill_number) {
+        editor.dataset.pending = '0';
+        editor.querySelector('[data-agency-status]').textContent = '';
+      }
+      return;
+    }
+    if (container.hasAttribute('aria-busy')) return;
     container.setAttribute('aria-busy', 'true');
     clear(container);
     var note = el('p', 'Загружаем ожидания АВ…', 'hint');
@@ -462,7 +472,7 @@
     var box = $('result'); clear(box); box.hidden = !locked;
     $('selection').hidden = locked; $('composition').hidden = locked;
     if (!locked) return;
-    if (invoice.status === 'created') loadAgency();
+    if (invoice.status === 'created') loadAgency(invoice);
     box.appendChild(el('span', labels[invoice.status] || 'Статус счёта уточняется', 'pill'));
     if(invoice.status==='pending')box.appendChild(el('p','Номер сохранён. Данные счёта появятся после загрузки из Контура.','hint'));
     (invoice.warnings || []).forEach(function(text){box.appendChild(el('p',text,'manual-warning'));});
@@ -478,6 +488,18 @@
     values.forEach(function (v) {
       var fact = el('p', null, 'fact'); fact.appendChild(el('small', v[0])); fact.appendChild(el('strong', v[1])); facts.appendChild(fact);
     }); box.appendChild(facts);
+    if (invoice.detach_link_id) {
+      var detach = el('button', 'Отсоединить счёт Контура', 'secondary');
+      detach.type = 'button';
+      detach.addEventListener('click', function () {
+        if (busy || !window.confirm('Отсоединить счёт Контура № ' + invoice.bill_number + '?')) return;
+        run(async function () {
+          await api('detach', {bill_id: invoice.bill_id, link_id: invoice.detach_link_id});
+          window.location.reload();
+        });
+      });
+      box.appendChild(detach);
+    }
     if (invoice.status === 'created' && !invoice.bill_number) box.appendChild(el('p', 'Номер счёта появится позже.', 'hint'));
     var billing;
     if (invoice.billing_url && invoice.status!=='rejected') {

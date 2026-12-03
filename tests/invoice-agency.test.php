@@ -1,7 +1,7 @@
 <?php
 // Run in the local PHP container. The test rolls back its own fixtures.
 require __DIR__.'/../conf.php';
-require_once __DIR__.'/../invoice_agency.php';
+require_once __DIR__.'/../invoice_agency_form.php';
 
 function agency_require($condition, $message)
 {
@@ -68,14 +68,29 @@ try {
         WHERE s.del='0' AND s.nomerschetks='' AND s.url='' AND l.id IS NULL LIMIT 1")[0];
     $fixtureRand = voovi_agency_quote($fixture['rand']);
     voovi_schet_query('DELETE FROM av WHERE rand='.$fixtureRand);
-    voovi_schet_query("UPDATE schet SET prodlen='0',gen='1',kvo='2' WHERE del='0' AND rand=".$fixtureRand);
+    voovi_schet_query("UPDATE schet SET prodlen='0',gen='1',kvo='2',Lagent='1',Sagent='0',Dagent='0',".
+        "kolD='0',dobprod='0',dobus='0' WHERE del='0' AND rand=".$fixtureRand);
     $newDefaults = voovi_agency_defaults($fixture['rand'], '');
-    agency_require($newDefaults['roles'] === array('L','S','D') && $newDefaults['certificates'] >= 2,
+    $lineCount = (int)voovi_agency_rows("SELECT COUNT(*) AS n FROM schet WHERE del='0' AND rand=".$fixtureRand)[0]['n'];
+    agency_require($newDefaults['roles'] === array('L','S','D') && $newDefaults['certificates'] === 2 * $lineCount,
         'A new invoice should default to L, S and D with the generation quantity');
+    $mainProposal = voovi_agency_proposals('', $fixture['rand'], $fixture['produkt'], array(), array())[0];
+    agency_require($mainProposal['roles'] === array('L','D') &&
+        $mainProposal['certificates'] === $newDefaults['certificates'],
+        'An existing role suggestion should retain D and the quantity from generation');
     voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'],
         array('submitsch'=>'kontur', 'agency_payload'=>'[]'), 1, null);
-    agency_require(voovi_agency_roles(voovi_agency_for_invoice($fixture['rand'])[0]) === array('L','S','D'),
+    $savedMain = voovi_agency_for_invoice($fixture['rand'])[0];
+    agency_require(voovi_agency_roles($savedMain) === array('L','S','D') &&
+        (int)$savedMain['shtsert'] === $newDefaults['certificates'],
         'A new invoice should persist L, S and D without manager configuration');
+    ob_start();
+    voovi_agency_render_standalone($fixture['rand'], voovi_agency_invoice_header($fixture['rand']),
+        array('users_id'=>1, 'users_hash'=>'test'));
+    $html = ob_get_clean();
+    agency_require(strpos($html, 'value="D" data-agency-role checked') !== false &&
+        strpos($html, 'data-agency-field="certificates" value="'.$newDefaults['certificates'].'"') !== false,
+        'The Kontur form should display the saved D role and generation quantity');
     voovi_schet_query('DELETE FROM av WHERE rand='.$fixtureRand);
     voovi_schet_query("UPDATE schet SET prodlen='1' WHERE del='0' AND rand=".$fixtureRand);
     voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'],
@@ -97,6 +112,43 @@ try {
     $blank = voovi_agency_for_invoice($fixture['rand'])[0];
     agency_require($unset[0]['id'] === $blank['id'] && !voovi_agency_roles($blank) && $blank['sagent'] === '',
         'Explicit unset remains saved without restoring defaults');
+
+    $number = 'TEST-'.$seed;
+    $url = 'https://billy-partners.kontur.ru/SearchResults?searchString='.$number;
+    voovi_schet_query('DELETE FROM av WHERE rand='.$fixtureRand);
+    voovi_schet_query('DELETE FROM bills_voovi_links WHERE schet_rand='.$fixtureRand);
+    voovi_schet_query('UPDATE schet SET nomerschetks='.voovi_agency_quote($number).',url='.
+        voovi_agency_quote($url).",priceks='100' WHERE del='0' AND rand=".$fixtureRand);
+    $manual = array('submitsch'=>'save', 'nomerschetks'=>$number, 'url'=>$url, 'priceks'=>'100');
+    try {
+        voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'], $manual, 1, null);
+        throw new RuntimeException('Manual Kontur invoice accepted without agency settings');
+    } catch (VooviSchetException $error) {
+        agency_require(strpos($error->getMessage(), 'АВ не ожидаем') !== false, 'Unexpected validation error');
+    }
+    voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'],
+        $manual + array('agency_payload'=>agency_payload(array('S'))), 1, null);
+    agency_require(voovi_agency_for_invoice($fixture['rand'])[0]['sagent'] === $number,
+        'Manual Kontur invoice should save expectations before the document appears in the feed');
+    voovi_schet_query('DELETE FROM av WHERE rand='.$fixtureRand);
+    voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'],
+        $manual + array('agency_payload'=>agency_payload(array(), 0, 'none')), 1, null);
+    agency_require(voovi_agency_for_invoice($fixture['rand'])[0]['sagent'] === VOOVI_AGENCY_NONE,
+        'Manual Kontur invoice should accept explicit no-AV');
+
+    voovi_schet_query('DELETE FROM av WHERE rand='.$fixtureRand);
+    $manual['url'] = 'https://supplier.example/invoice';
+    voovi_schet_query('UPDATE schet SET url='.voovi_agency_quote($manual['url']).
+        " WHERE del='0' AND rand=".$fixtureRand);
+    try {
+        voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'], $manual, 1, null);
+        throw new RuntimeException('Other supplier accepted without explicit selection');
+    } catch (VooviSchetException $error) {
+        agency_require(strpos($error->getMessage(), 'Счёт не Контура') !== false, 'Unexpected supplier error');
+    }
+    voovi_agency_save_from_form($fixture['rand'], $fixture['produkt'],
+        $manual + array('agency_other_supplier'=>'1', 'agency_payload'=>agency_payload(array('S'))), 1, null);
+    agency_require(!voovi_agency_for_invoice($fixture['rand']), 'Other supplier should not require or save AV');
 
     $other = voovi_agency_context('', '1', $linked['number'], 'https://supplier.example/invoice');
     voovi_agency_save($extern, $product, $other, agency_payload(array('L')), false, 1);

@@ -36,7 +36,7 @@ function voovi_agency_render_row($row, $products, $services)
                 <input type="hidden" data-agency-field="service" value="0">
                 <label class="agency-field agency-state-field">Статус
                     <select class="form-control" data-agency-field="state">
-                        <option value="unset"<?php if ($state === 'unset') { echo ' selected'; } ?>>Не настроено</option>
+                        <option value="unset" disabled hidden<?php if ($state === 'unset') { echo ' selected'; } ?>>Выберите статус</option>
                         <option value="expected"<?php if ($state === 'expected') { echo ' selected'; } ?>>Ждём АВ</option>
                         <option value="none"<?php if ($state === 'none') { echo ' selected'; } ?>>АВ не ожидаем</option>
                     </select>
@@ -95,6 +95,8 @@ function voovi_agency_render($rand, $product, $clientId, $inn, $number, $url, $u
     $rowsWereSaved = (bool)$rows;
     $retryPayload = isset($_POST['agency_payload']) && is_string($_POST['agency_payload']) &&
         is_array(json_decode($_POST['agency_payload'], true)) ? $_POST['agency_payload'] : '[]';
+    $otherSupplier = isset($_POST['submitsch']) || isset($_POST['submitsave']) ?
+        !empty($_POST['agency_other_supplier']) : $rand !== '' && $context['state'] === 'other';
     list($products, $services) = voovi_agency_catalogs();
     $names = array();
     $mainIds = array((int)$product);
@@ -123,14 +125,21 @@ function voovi_agency_render($rand, $product, $clientId, $inn, $number, $url, $u
         data-siblings="<?php echo voovi_agency_escape(json_encode($siblings)); ?>"
         data-proposals="<?php echo voovi_agency_escape(json_encode($proposals)); ?>"
         data-retry="<?php echo voovi_agency_escape($retryPayload); ?>"
-        data-retry-intent="<?php echo !empty($_POST['agency_intent']) ? '1' : '0'; ?>"
+        data-creating="<?php echo $context['intent'] ? '1' : '0'; ?>"
         data-has-roles="<?php echo array_filter($rows, 'voovi_agency_roles') ? '1' : '0'; ?>">
         <input type="hidden" name="agency_payload" data-agency-payload>
         <input type="hidden" name="agency_confirmed" value="0" data-agency-confirmed>
         <input type="hidden" name="agency_intent" value="0" data-agency-intent>
         <input type="hidden" name="agency_cancel_intent" value="0" data-agency-cancel-intent>
-        <button type="button" class="btn btn-default" data-agency-prepare hidden>Настроить АВ для счёта Контура</button>
-        <div data-agency-panel<?php if ($context['state'] !== 'kontur' && !$rowsWereSaved) { echo ' hidden'; } ?>>
+        <?php if ($embedded) { ?>
+            <label class="agency-other-supplier" data-agency-other-option hidden>
+                <input class="agency-switch-input" type="checkbox" role="switch" name="agency_other_supplier"
+                    value="1" data-agency-other-supplier<?php if ($otherSupplier) { echo ' checked'; } ?>>
+                <span class="agency-switch-track" aria-hidden="true"></span>
+                <span>Счёт не Контура</span>
+            </label>
+        <?php } ?>
+        <div data-agency-panel<?php if ($embedded || ($context['state'] !== 'kontur' && !$rowsWereSaved)) { echo ' hidden'; } ?>>
             <header class="agency-heading">
                 <h3>Ожидания АВ от Контура</h3>
                 <p class="agency-status" data-agency-status aria-live="polite"><?php

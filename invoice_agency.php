@@ -347,19 +347,19 @@ function voovi_agency_proposals($bill, $rand, $product, $products, $services)
         'SELECT DISTINCT Lagent,Sagent,Dagent,kolD,dobprod,dobus FROM schet WHERE rand='.
         voovi_agency_quote($rand)." AND del='0' AND produkt=".voovi_agency_quote($product));
     $signal = count($signals) === 1 ? $signals[0] : null;
+    $defaults = voovi_agency_defaults($rand, $bill);
     if ($signal && !(int)$signal['dobprod'] && !(int)$signal['dobus']) {
         $roles = voovi_agency_explicit_roles($signal, array('L','S','D'));
         if ($roles) {
+            if ($defaults['certificates'] && !in_array('D', $roles, true)) { $roles[] = 'D'; }
             $proposals['primary'] = array('extra'=>0,'service'=>0,'accelerated'=>false,
-                'title'=>'Основной продукт', 'owned'=>true, 'certificates'=>(int)$signal['kolD'], 'roles'=>$roles);
+                'title'=>'Основной продукт', 'owned'=>true,
+                'certificates'=>$defaults['certificates'] ?: (int)$signal['kolD'], 'roles'=>$roles);
         }
     }
-    if ($rand !== '' && !isset($proposals['primary'])) {
-        $defaults = voovi_agency_defaults($rand, $bill);
-        if ($defaults['roles']) {
-            $proposals['primary'] = $defaults + array('extra'=>0, 'service'=>0,
-                'accelerated'=>false, 'title'=>'По типу счёта Voovi', 'owned'=>true, 'invoice_default'=>true);
-        }
+    if (!isset($proposals['primary']) && $defaults['roles']) {
+        $proposals['primary'] = $defaults + array('extra'=>0, 'service'=>0,
+            'accelerated'=>false, 'title'=>'По типу счёта Voovi', 'owned'=>true, 'invoice_default'=>true);
     }
     if ($bill === '') { return array_values($proposals); }
     $billSql = voovi_agency_quote($bill);
@@ -443,13 +443,57 @@ function voovi_agency_invoice_header($rand)
     return $rows ? $rows[0] : null;
 }
 
+function voovi_agency_manual_requisites($data)
+{
+    foreach (array('nomerschetks', 'url', 'priceks') as $field) {
+        if (!isset($data[$field]) || !is_string($data[$field]) ||
+            trim($data[$field]) === '' || ($field !== 'priceks' && trim($data[$field]) === '0')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function voovi_agency_manual_kontur_url($url, $number)
+{
+    if (!preg_match('~^https?://billy-partners\.kontur\.ru(?:/|$)~iD', $url)) { return false; }
+    $path = parse_url($url, PHP_URL_PATH);
+    if (preg_match('~^/billinfo/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/?$~iD', (string)$path)) {
+        return true;
+    }
+    if ($path !== '/SearchResults') { return false; }
+    parse_str((string)parse_url($url, PHP_URL_QUERY), $params);
+    return isset($params['searchString']) && is_string($params['searchString']) &&
+        trim($params['searchString']) === $number;
+}
+
 function voovi_agency_save_from_form($rand, $product, $data, $userId, $previous)
 {
-    if (!isset($data['agency_payload']) && !isset($data['agency_intent'])) { return; }
+    $creating = isset($data['submitsch']) && $data['submitsch'] === 'kontur';
+    $manualSave = !$creating && (int)$product !== 319 &&
+        (isset($data['submitsch']) || isset($data['submitsave']));
+    if (!$manualSave && !isset($data['agency_payload']) && !isset($data['agency_intent'])) { return; }
     $header = voovi_agency_invoice_header($rand);
     if (!$header) { throw new VooviSchetException('Счёт Voovi не найден.'); }
+    $manual = $manualSave && voovi_agency_manual_requisites($header);
     $context = voovi_agency_context($rand, $header['inn'], $header['nomerschetks'], $header['url'],
-        !empty($data['agency_intent']) || (isset($data['submitsch']) && $data['submitsch'] === 'kontur'));
+        !empty($data['agency_intent']) || $creating);
+    $otherSupplier = $manual && isset($data['agency_other_supplier']) && $data['agency_other_supplier'] === '1';
+    if ($otherSupplier) {
+        if (preg_match('~^https?://billy-partners\.kontur\.ru(?:/|$)~iD', trim($header['url']))) {
+            throw new VooviSchetException('Указана ссылка Контура. Снимите отметку «Счёт не Контура» или исправьте ссылку.');
+        }
+        $context['state'] = 'other';
+    } elseif ($manual && $context['state'] !== 'kontur') {
+        if ($context['state'] === 'other') {
+            throw new VooviSchetException('Если это счёт другого поставщика, отметьте «Счёт не Контура».');
+        }
+        $number = trim($header['nomerschetks']);
+        if (!voovi_agency_manual_kontur_url(trim($header['url']), $number)) {
+            throw new VooviSchetException('Проверьте ссылку и номер счёта Контура.');
+        }
+        $context = array('state'=>'kontur', 'bill'=>'', 'number'=>$number, 'intent'=>false);
+    }
     if (!empty($data['agency_cancel_intent']) && $context['intent'] && $context['bill'] === '') {
         $previous = $context;
         $previous['requisites'] = $header;
@@ -460,16 +504,24 @@ function voovi_agency_save_from_form($rand, $product, $data, $userId, $previous)
             trim($header['url']) !== trim($previous['requisites']['url']))) {
         $context['state'] = 'other';
     }
-    $submitted = isset($data['agency_payload']) ? $data['agency_payload'] : '';
+    $submitted = !$otherSupplier && isset($data['agency_payload']) ? $data['agency_payload'] : '';
     if ($context['state'] !== 'kontur' && $submitted !== '' && $submitted !== '[]') {
         throw new VooviSchetException('Для сохранения выбранных ролей подтвердите счёт Контура.');
     }
     voovi_agency_save($rand, $product, $context, $submitted, !empty($data['agency_confirmed']),
         $userId, $header['priceks'], $previous);
     if ($context['state'] !== 'kontur') { return; }
+    $hasMain = false;
     foreach (voovi_agency_for_invoice($rand) as $row) {
-        if (!(int)$row['dob_prod'] && (int)$row['dob_usl'] <= 0) { return; }
+        if ((int)$row['dob_prod'] || (int)$row['dob_usl'] > 0) { continue; }
+        $hasMain = true;
+        if (!$manual || voovi_agency_roles($row) ||
+            in_array(VOOVI_AGENCY_NONE, array($row['pagent'], $row['sagent'], $row['dagent']), true)) { return; }
     }
+    if ($manual) {
+        throw new VooviSchetException('Выберите «АВ не ожидаем» или «Ждём АВ» и хотя бы одну роль.');
+    }
+    if ($hasMain) { return; }
     // Preserve a deliberate change back to “Не настроено” within this submission.
     $positions = is_string($submitted) ? json_decode($submitted, true) : null;
     foreach (is_array($positions) ? $positions : array() as $position) {

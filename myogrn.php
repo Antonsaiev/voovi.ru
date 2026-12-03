@@ -926,6 +926,12 @@ $resultre = mysql_query($qre);
 $personre = mysql_fetch_array($resultre);
 try {
 if(isset($_POST['submitsch'])){
+    $creatingKonturInvoice = $_POST['submitsch'] === 'kontur';
+    if ($creatingKonturInvoice) {
+        $_POST['url'] = $_POST['priceks'] = $_POST['nomerschetks'] = '';
+        $_POST['agency_payload'] = '[]';
+        unset($_POST['agency_confirmed'], $_POST['agency_cancel_intent'], $_POST['agency_other_supplier']);
+    }
     $validatedTariffs = voovi_validate_schet_tariffs($_GET['parent'], '', $_POST);
     $_POST['skidka'] = voovi_invoice_discount_for_storage(isset($_POST['skidka']) ? $_POST['skidka'] : '0');
     $_POST['aallsumm'] = voovi_invoice_form_total($validatedTariffs, $_POST);
@@ -944,7 +950,7 @@ if(isset($_POST['submitsch'])){
 		{
         $schetIdentity = voovi_begin_schet_creation(isset($_POST['creation_token']) ? $_POST['creation_token'] : '', $schetFormScope, $userdata, $newschetClientId);
         // Форму Контура открываем только после успешного сохранения счёта Voovi.
-        $newschetAfterCreateUrl = isset($_POST['submitsch']) && $_POST['submitsch'] === 'kontur'
+        $newschetAfterCreateUrl = $creatingKonturInvoice
             ? '/kontur_invoice.php?'.http_build_query(array('rand'=>$schetIdentity['rand']))
             : '/kartklient.php?id='.$newschetClientId;
         if ($schetIdentity['reused']) {
@@ -1716,7 +1722,7 @@ echo $price;
 
 echo '</td>';
 echo '<td class="newschet-tarif-qty">';
-echo '<input id="input'.$row['id'].'" name="input'.$row['id'].'" class="newschet-qty-input" type="number" min="0" step="any" inputmode="decimal" value="';
+echo '<input id="input'.$row['id'].'" name="input'.$row['id'].'" class="newschet-qty-input" data-agency-generation="'.(int)($row['gen'] == '1').'" type="number" min="0" step="any" inputmode="decimal" value="';
 if(isset($_GET['rand'])){
 $dopschet = "SELECT * FROM schet WHERE del = '0' AND rand ='".$_GET['rand']."' AND prod = '".$row['id']."'";
 $rdopschet = mysql_query($dopschet);
@@ -1752,7 +1758,7 @@ $("input[id=input'.$row['id'].']").keyup(function input'.$row['id'].'(){
   if($("#input'.$row['id'].'").val() > 0){
 	$("#check'.$row['id'].'").prop("checked", true);
   }else{
-	$("#check'.$row['id'].'").attr("checked", false);
+	$("#check'.$row['id'].'").prop("checked", false);
   }
 
 price = new Decimal("'.$price.'").times($("#input'.$row['id'].'").val() || "0").toFixed(2);
@@ -1762,7 +1768,7 @@ document.getElementById("summ'.$row['id'].'").innerHTML = '.price.';
 $( "#input'.$row['id'].'" ).click(function() {
   $( "#input'.$row['id'].'" ).keyup();
   if($("#input'.$row['id'].'").val() == 0){
-	$("input[id=check'.$row['id'].']").removeAttr("checked");
+	$("input[id=check'.$row['id'].']").prop("checked", false);
   }if($("#input'.$row['id'].'").val() > 0){
 	$("#check'.$row['id'].'").prop("checked", true);
   }
@@ -1865,25 +1871,31 @@ echo'" style="width:100%;">
 </tr>';
 }
 ?>
-<?if ($_GET['parent']!=319){?>
+<?if ($_GET['parent']!=319){
+$supplierFields = array();
+foreach (array('url', 'priceks', 'nomerschetks') as $field) {
+    $supplierFields[$field] = isset($_POST[$field]) && is_string($_POST[$field]) ? $_POST[$field] :
+        (isset($_GET['rand'], $pdepo[$field]) ? $pdepo[$field] : '');
+}
+?>
 <tr><td style="width:20px;">
 <span class="glyphicon glyphicon-link" aria-hidden="true"></span> Ссылка
 </td>
 <td style="padding: 5px;">
-<input id="url" name="url" class="form-control" type="text" value="<?php if(isset($_GET['rand'])){ echo $pdepo['url'];}?>" style="width:100%;">
+<input id="url" name="url" class="form-control" type="text" value="<?php echo newschet_h($supplierFields['url']); ?>" style="width:100%;">
 </td>
 </tr>
 <tr><td style="width:1px;">
 <span class="glyphicon glyphicon-ruble" aria-hidden="true"></span> Сумма:
 </td>
 <td  style="padding: 5px;">
-<input type="text" class="form-control" name="priceks" id="priceks"  value="<?php if(isset($_GET['rand'])){ echo $pdepo['priceks'];}?>">
+<input type="text" class="form-control" name="priceks" id="priceks" value="<?php echo newschet_h($supplierFields['priceks']); ?>">
 </td></tr>
 <tr><td style="width:1px;">
 <span class="glyphicon glyphicon-tag" aria-hidden="true"></span> Номер счета:
 </td>
 <td  style="padding: 5px;">
-<input type="text" class="form-control" name="nomerschetks" id="nomerschetks" aria-describedby="schet-number-warning" data-exclude-rand="<?php echo isset($_GET['rand']) ? newschet_h($_GET['rand']) : ''; ?>" value="<?php if(isset($_GET['rand'])){ echo newschet_h($pdepo['nomerschetks']);}?>">
+<input type="text" class="form-control" name="nomerschetks" id="nomerschetks" aria-describedby="schet-number-warning" data-exclude-rand="<?php echo isset($_GET['rand']) ? newschet_h($_GET['rand']) : ''; ?>" value="<?php echo newschet_h($supplierFields['nomerschetks']); ?>">
 <div id="schet-number-warning" role="status" aria-live="polite" style="display:none;"></div>
 </td></tr>
 <tr><td style="width:1px;">
@@ -2097,6 +2109,7 @@ echo '
             var mode = $(this).attr("data-mode");
             if ($("#idprodkschet").val() !== mode) {
                 $("#idprodkschet").val(mode).trigger("change");
+                document.getElementById("idprodkschet").dispatchEvent(new Event("input", {bubbles: true}));
             }
         });
 

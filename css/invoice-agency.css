@@ -13,6 +13,54 @@
     line-height: 1.45;
 }
 .invoice-agency [hidden] { display: none !important; }
+.invoice-agency .agency-other-supplier {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    gap: 10px;
+    margin-bottom: 12px;
+    cursor: pointer;
+}
+.invoice-agency .agency-switch-input {
+    position: absolute;
+    width: 40px;
+    height: 24px;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+}
+.invoice-agency .agency-switch-track {
+    display: flex;
+    align-items: center;
+    flex: 0 0 40px;
+    height: 24px;
+    padding: 3px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--agency-muted);
+}
+.invoice-agency .agency-switch-track::before {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    content: "";
+}
+.invoice-agency .agency-switch-input:checked + .agency-switch-track {
+    background: var(--agency-accent);
+}
+.invoice-agency .agency-switch-input:checked + .agency-switch-track::before {
+    transform: translateX(16px);
+}
+.invoice-agency .agency-switch-input:focus-visible + .agency-switch-track {
+    outline: 2px solid var(--agency-accent);
+    outline-offset: 3px;
+}
+@media (forced-colors: active) {
+    .invoice-agency .agency-switch-track { border-color: ButtonText; }
+    .invoice-agency .agency-switch-track::before { background: ButtonText; }
+}
 .invoice-agency [data-agency-panel] {
     padding: clamp(14px, 2.5vw, 24px);
     border: 1px solid var(--agency-border);

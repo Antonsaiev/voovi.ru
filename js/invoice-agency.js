@@ -4,7 +4,6 @@
     function setup(editor) {
         var form = editor.closest('form');
         var panel = editor.querySelector('[data-agency-panel]');
-        var prepare = editor.querySelector('[data-agency-prepare]');
         var rows = editor.querySelector('[data-agency-rows]');
         var status = editor.querySelector('[data-agency-status]');
         var error = editor.querySelector('[data-agency-error]');
@@ -16,8 +15,10 @@
         var unacknowledged = null;
         var number = form.querySelector('[name="nomerschetks"]');
         var url = form.querySelector('[name="url"]');
+        var amount = form.querySelector('[name="priceks"]');
+        var mode = form.querySelector('[name="schet_mode"]');
+        var otherSupplier = editor.querySelector('[data-agency-other-supplier]');
         var state = editor.dataset.state;
-        var prepareIntent = editor.dataset.retryIntent === '1' && editor.dataset.embedded === '1';
         var bill = editor.dataset.bill;
         var cancelIntent = false;
         var originalState = state;
@@ -30,6 +31,49 @@
 
         function value(input) {
             return input && input.value.trim() !== '0' ? input.value.trim() : '';
+        }
+
+        function hasManualRequisites() {
+            return Boolean(otherSupplier && value(number) && value(url) && amount && amount.value.trim());
+        }
+
+        function manualDefaults() {
+            if (!otherSupplier) { return; }
+            var row = rows.querySelector('[data-agency-row]:not([data-agency-additional])');
+            if (!row || row.dataset.rowId !== '0') { return; }
+            if (!hasManualRequisites()) {
+                if (!row.agencyManualDefault || row.agencyEdited) { return; }
+                row.agencyManualDefault = false;
+                row.querySelector('[data-agency-field="state"]').value = 'unset';
+                row.querySelector('[data-agency-field="certificates"]').value = '';
+                row.querySelectorAll('[data-agency-role]').forEach(function (input) { input.checked = false; });
+                updateRow(row);
+                return;
+            }
+            if (otherSupplier.checked) { return; }
+            var proposal = proposals.find(function (item) {
+                return item.owned && !item.extra && !item.service && !item.invoice_default;
+            });
+            var certificates = 0;
+            form.querySelectorAll('[data-agency-generation="1"]').forEach(function (input) {
+                if (/^[0-9]+(?:\.0+)?$/.test(input.value)) { certificates += Number(input.value); }
+            });
+            if (certificates > 2147483647) { certificates = 0; }
+            var roles = proposal ? proposal.roles.slice() : (mode && mode.value === '2' ? ['S'] : ['L', 'S']);
+            if (certificates && !roles.includes('D')) { roles.push('D'); }
+            roles = roles.filter(function (role) {
+                return role === 'D' || !siblings.some(function (sibling) { return sibling.roles.includes(role); });
+            });
+            var stateField = row.querySelector('[data-agency-field="state"]');
+            if (row.agencyEdited && (stateField.value !== 'expected' || row.agencyCertificatesEdited)) { return; }
+            row.querySelectorAll('[data-agency-role]').forEach(function (input) {
+                if (!row.agencyEdited || input.value === 'D') { input.checked = roles.includes(input.value); }
+            });
+            stateField.value = row.querySelector('[data-agency-role]:checked') ? 'expected' : 'unset';
+            row.querySelector('[data-agency-field="certificates"]').value =
+                roles.includes('D') ? (certificates || (proposal && proposal.certificates) || '') : '';
+            row.agencyManualDefault = true;
+            updateRow(row);
         }
 
         function rowValue(row) {
@@ -57,7 +101,7 @@
                 row.querySelector('[data-agency-removal]').hidden = !removed;
             } else {
                 var hints = {
-                    unset: 'Можно выбрать роли сейчас или оставить до уточнения.',
+                    unset: 'Укажите, ожидается ли АВ.',
                     expected: current.roles.length ? '' : 'Выберите хотя бы одну роль.',
                     none: 'Voovi пропустит автоподстановку для этой позиции.'
                 };
@@ -215,16 +259,19 @@
         }
 
         function renderingState() {
-            var usable = state === 'kontur' || prepareIntent;
+            var manual = hasManualRequisites();
+            var external = manual && otherSupplier.checked;
+            var usable = otherSupplier ? manual && !external : state === 'kontur';
             var hasSaved = rows.querySelector('[data-agency-row]:not([data-row-id="0"])');
-            prepare.hidden = editor.dataset.embedded !== '1' || usable || value(number) !== '' || value(url) !== '';
-            panel.hidden = !usable && !hasSaved;
+            if (otherSupplier) { otherSupplier.closest('label').hidden = !manual; }
+            panel.hidden = !usable && (Boolean(otherSupplier) || !hasSaved);
             Array.from(rows.children).forEach(function (row) { row.disabled = !usable; });
+            manualDefaults();
             editor.querySelector('[data-agency-add]').disabled = !usable;
-            editor.querySelector('[data-agency-cancel]').hidden =
-                !(prepareIntent || (state === 'kontur' && editor.dataset.pending === '1' && !bill && value(number) === ''));
-            status.textContent = usable ?
-                (prepareIntent || editor.dataset.pending === '1' ? 'Счёт Контура оформляется. Роли можно сохранить до получения номера.' : '') :
+            editor.querySelector('[data-agency-cancel]').hidden = !autosave || editor.dataset.creating !== '1';
+            status.textContent = manual && state === 'other' ?
+                'Если счёт выставил другой поставщик, отметьте «Счёт не Контура».' : usable ?
+                (editor.dataset.pending === '1' ? 'Счёт Контура оформляется. Роли можно сохранить до получения номера.' : '') :
                 'Для изменения ожиданий присоедините счёт Контура.';
         }
 
@@ -282,8 +329,7 @@
         function preview() {
             var revision = ++request;
             clearTimeout(timer);
-            if (value(number) !== '' || value(url) !== '') { prepareIntent = false; }
-            if (prepareIntent) { renderingState(); return; }
+            renderingState();
             timer = setTimeout(function () {
                 var data = new URLSearchParams({
                     client: editor.dataset.client, rand: editor.dataset.rand, product: editor.dataset.product,
@@ -319,7 +365,8 @@
             if (!saved || !/^(expected|none|unset)$/.test(saved.state)) { return; }
             var row = Array.from(rows.children).find(function (candidate) {
                 return String(saved.id) !== '0' && candidate.dataset.rowId === String(saved.id);
-            }) || addRow();
+            }) || (!Number(saved.extra) && !Number(saved.service) ?
+                rows.querySelector('[data-agency-row]:not([data-agency-additional])') : addRow());
             row.agencyEdited = true;
             if (saved.state === 'unset' && row.hasAttribute('data-agency-additional') && row.dataset.rowId !== '0') {
                 row.setAttribute('data-agency-removed', '');
@@ -337,23 +384,10 @@
         showSiblings();
         applyAutomaticProposals();
         renderingState();
-        prepare.addEventListener('click', function () {
-            prepareIntent = true;
-            ++request;
-            renderingState();
-            rows.querySelector('[data-agency-field="state"]').focus();
-        });
         editor.querySelector('[data-agency-cancel]').addEventListener('click', function () {
-            if (prepareIntent && originalState !== 'kontur') {
-                prepareIntent = false;
-                renderingState();
-                return;
-            }
             if (!window.confirm('Отменить оформление счёта в Контуре и отключить его ожидания АВ?')) { return; }
             cancelIntent = true;
-            prepareIntent = false;
-            if (autosave) { queueSave(true); }
-            else { form.requestSubmit(form.querySelector('[name="submitsave"]')); }
+            queueSave(true);
         });
         editor.querySelector('[data-agency-add]').addEventListener('click', function () {
             addRow().querySelector('[data-agency-field="extra"]').focus();
@@ -384,10 +418,13 @@
             var row = event.target.closest('[data-agency-row]');
             if (!row) { return; }
             row.agencyEdited = true;
+            if (event.target.matches('[data-agency-role][value="D"], [data-agency-field="certificates"]')) {
+                row.agencyCertificatesEdited = true;
+            }
             if (!row.hasAttribute('data-agency-additional')) {
                 var stateField = row.querySelector('[data-agency-field="state"]');
                 if (event.target.hasAttribute('data-agency-role')) {
-                    stateField.value = row.querySelector('[data-agency-role]:checked') ? 'expected' : 'unset';
+                    if (event.target.checked) { stateField.value = 'expected'; }
                 } else if (event.target === stateField && stateField.value !== 'expected') {
                     Array.from(row.querySelectorAll('[data-agency-role]:checked')).forEach(function (role) {
                         role.checked = false;
@@ -407,6 +444,17 @@
         [number, url].forEach(function (field) {
             if (field) { field.addEventListener('input', preview); }
         });
+        if (otherSupplier) {
+            [amount, otherSupplier].forEach(function (field) {
+                if (field) { field.addEventListener('input', function () { renderingState(); refreshChanges(); }); }
+            });
+            form.addEventListener('input', function (event) {
+                if (event.target === mode || event.target.matches('[data-agency-generation]')) { manualDefaults(); }
+            });
+            form.addEventListener('click', function (event) {
+                if (event.target.matches('.newschet-tarif-check input')) { manualDefaults(); }
+            });
+        }
         form.addEventListener('click', function (event) {
             var button = event.target.closest('button, input[type="submit"]');
             if (button && button.type === 'submit') { submitter = button; }
@@ -419,10 +467,21 @@
             }
             var action = event.submitter || submitter;
             var creating = action && action.name === 'submitsch' && action.value === 'kontur';
-            var intent = creating || prepareIntent;
+            if (creating) { return; }
+            var manual = hasManualRequisites();
+            var external = manual && otherSupplier.checked;
+            var saveAgency = manual && !external;
             var changes = [];
             var collisions = [];
             var invalid;
+            var main = rows.querySelector('[data-agency-row]:not([data-agency-additional])');
+            if (manual && !external && rowValue(main).state === 'unset') {
+                invalid = {row: main, field: '[data-agency-field="state"]',
+                    message: 'Выберите «АВ не ожидаем» или «Ждём АВ» и хотя бы одну роль.'};
+            } else if (manual && !external) {
+                var mainIssue = positionIssue(main, rowValue(main));
+                if (mainIssue) { invalid = Object.assign({row: main}, mainIssue); }
+            }
             Array.from(rows.children).forEach(function (row) {
                 var current = rowValue(row);
                 if (!hasChange(row, current)) { return; }
@@ -434,7 +493,7 @@
             });
             var confirmed = editor.querySelector('[data-agency-confirmed]');
             confirmed.value = '0';
-            if (!cancelIntent && (state === 'kontur' || intent) && invalid) {
+            if (!cancelIntent && saveAgency && invalid) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 error.textContent = invalid.message;
@@ -443,8 +502,8 @@
                 invalid.row.querySelector(invalid.field).focus();
                 return;
             }
-            var leaving = originalState === 'kontur' && hasRoles && state !== 'kontur' && !intent;
-            if (!cancelIntent && (leaving || ((state === 'kontur' || intent) && collisions.length))) {
+            var leaving = originalState === 'kontur' && hasRoles && (external || state !== 'kontur');
+            if (!cancelIntent && (leaving || (saveAgency && collisions.length))) {
                 var message = leaving ? 'При смене поставщика текущие ожидания АВ перестанут действовать.' :
                     'Эти роли уже ожидаются на связанных счетах: ' + Array.from(new Set(collisions)).join(', ') +
                     '. Сохранить самостоятельное ожидание?';
@@ -456,9 +515,9 @@
                 confirmed.value = '1';
             }
             if (cancelIntent) { confirmed.value = '1'; }
-            editor.querySelector('[data-agency-intent]').value = intent ? '1' : '0';
+            editor.querySelector('[data-agency-intent]').value = '0';
             editor.querySelector('[data-agency-cancel-intent]').value = cancelIntent ? '1' : '0';
-            editor.querySelector('[data-agency-payload]').value = !cancelIntent && (state === 'kontur' || intent) ? JSON.stringify(changes) : '[]';
+            editor.querySelector('[data-agency-payload]').value = !cancelIntent && saveAgency ? JSON.stringify(changes) : '[]';
         }, true);
     }
 

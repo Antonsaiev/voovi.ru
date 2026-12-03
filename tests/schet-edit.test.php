@@ -19,6 +19,8 @@ identity_test_query('CREATE TABLE tarif_parent(id INT PRIMARY KEY,product_id INT
 identity_test_query('CREATE TABLE tarif(id INT PRIMARY KEY,sync_id INT,parent VARCHAR(20),`del` CHAR(1),gen CHAR(1),price VARCHAR(20)) ENGINE=InnoDB');
 identity_test_query("INSERT INTO tarif_parent VALUES(1,1,1),(2,1,1),(3,1,1)");
 identity_test_query("INSERT INTO tarif VALUES(55,1,'1','0','1','100'),(56,2,'1','0','0','200'),(57,3,'1','0','0','300')");
+identity_test_query("ALTER TABLE bills ADD COLUMN id INT NOT NULL DEFAULT 1, ADD COLUMN Number VARCHAR(100),
+    ADD COLUMN PayerInn VARCHAR(30), ADD COLUMN status VARCHAR(24), ADD COLUMN IsVisibleToPartner INT NULL");
 $sourceSql = mysql_real_escape_string($source['rand']);
 identity_test_query("UPDATE schet SET prod=IF(id=100,'55','56'),kvo='1',gen='0',price='500',skidka='12',
     akt='1',akt_date='2610',oplachen='1',oplachenks='1',date_op='2026-10-25',doljen='1',doljenop='1',
@@ -32,7 +34,7 @@ $query = identity_test_query("SELECT * FROM schet WHERE rand='".$sourceSql."' AN
 while ($row = mysql_fetch_assoc($query)) { unset($row['id']); $before[$row['prod']] = $row; }
 $form = array('post'=>array('submitsave'=>'1','creation_token'=>voovi_schet_form_token('myogrn.php:1:1',$actionUser),
     '55'=>'1','56'=>'1','input55'=>'2','input56'=>'3','aallsumm'=>'720','skidka'=>'10','nomerschetks'=>'s-fixture',
-    'priceks'=>'1500','url'=>'https://example.test/bill','tel'=>"test's phone"),
+    'priceks'=>'1500','url'=>'https://example.test/bill','agency_other_supplier'=>'1','tel'=>"test's phone"),
     'get'=>array('rand'=>$source['rand'],'id'=>'1','parent'=>'1','tip'=>'1'));
 $runEdit = function($payload) {
     return shell_exec(escapeshellarg(PHP_BINARY).' -d short_open_tag=1 -d display_errors=0 '.escapeshellarg(__DIR__.'/schet-identity.test.php').
@@ -71,8 +73,6 @@ $agencyRows = function() use ($sourceSql) {
     return $result;
 };
 $agencyBefore = $agencyRows();
-identity_test_query("ALTER TABLE bills ADD COLUMN id INT NOT NULL DEFAULT 1, ADD COLUMN Number VARCHAR(100),
-    ADD COLUMN PayerInn VARCHAR(30), ADD COLUMN status VARCHAR(24), ADD COLUMN IsVisibleToPartner INT NULL");
 identity_test_query("UPDATE bills SET Number='s-fixture',PayerInn='fixture',status='created' WHERE BillId='shared-bill'");
 identity_test_query("UPDATE schet SET inn='fixture' WHERE rand='".$sourceSql."'");
 $agencyForm = $form;
@@ -242,18 +242,28 @@ foreach (array('Lagent','sos_opis','kol_opis') as $field) {
 foreach (array('god','filial','otdel','nomer','ogrn') as $field) {
     identity_test_query('ALTER TABLE dogovor ADD COLUMN `'.$field.'` VARCHAR(366) NOT NULL DEFAULT \'\'');
 }
+identity_test_query("ALTER TABLE av ADD COLUMN sht_usl VARCHAR(366) NOT NULL DEFAULT ''");
 $numbers = array(); $rands = array();
-foreach (array(array('',''), array('s-fixture','https://billy-partners.kontur.ru/billinfo/shared-bill'),
-    array('INV-2026/42','https://supplier.example/invoices/42')) as $index=>$external) {
+foreach (array(array('',''), array('s-fixture',''),
+    array('INV-2026/42','https://supplier.example/invoices/42'),
+    array('4','https://supplier.example/invoices/4')) as $index=>$external) {
     $beforeId = (int)identity_test_scalar('SELECT MAX(id) FROM schet');
     $isRenewal = $index === 1;
+    $creatingKonturInvoice = $index === 3;
     $previousNumber = $index > 0 ? $numbers[0] : '';
     $create = array('get'=>array('id'=>'1','parent'=>'1','tip'=>'1','ogrn'=>'1'),
-        'post'=>array('submitsch'=>'1','creation_token'=>voovi_schet_form_token('myogrn.php:1:1',$actionUser),
+        'post'=>array('submitsch'=>$creatingKonturInvoice ? 'kontur' : 'save',
+            'creation_token'=>voovi_schet_form_token('myogrn.php:1:1',$actionUser),
             '55'=>'1','56'=>'1','input55'=>'2','input56'=>'3','aallsumm'=>'99999','skidka'=>'10',
-            'nomerschetks'=>$external[0],'url'=>$external[1],'priceks'=>'1500',
+            'nomerschetks'=>$external[0],'url'=>$external[1],'priceks'=>$creatingKonturInvoice ? 'not a price' : '1500',
             'schet_mode'=>$isRenewal ? '2' : '1','nsold'=>$previousNumber,
             'dog'=>'1','agent'=>'0','tel'=>'fixture','goroddd'=>'0','kvogorod'=>'1','kol_opis'=>'0','sos_opis'=>'0'));
+    if ($creatingKonturInvoice) {
+        $create['post']['agency_payload'] = 'invalid manual agency data';
+        $create['post']['agency_other_supplier'] = '1';
+    } elseif ($index === 2) {
+        $create['post']['agency_other_supplier'] = '1';
+    }
     $output = $runEdit($create);
     identity_test_require(strpos($output,'schetSaveError') === false && strpos($output,'window.location.href') !== false,
         'Новый PHP-счёт не создан: '.$external[0]);
@@ -266,8 +276,9 @@ foreach (array(array('',''), array('s-fixture','https://billy-partners.kontur.ru
         identity_test_require($row['prodlen'] === ($isRenewal ? '1' : '0') &&
             $row['shetold'] === ($isRenewal ? $previousNumber : ''),
             'Режим счёта, предыдущий счёт и признак продления расходятся');
-        identity_test_require($row['nomerschetks'] === $external[0] && $row['url'] === $external[1] &&
-            $row['price'] === '720.00' && $row['priceks'] === '1500' && $row['kto'] === '3',
+        identity_test_require($row['nomerschetks'] === ($creatingKonturInvoice ? '' : $external[0]) &&
+            $row['url'] === ($creatingKonturInvoice ? '' : $external[1]) &&
+            $row['priceks'] === ($creatingKonturInvoice ? '' : '1500') && $row['price'] === '720.00' && $row['kto'] === '3',
             'PHP-счёт изменил внешние реквизиты, сумму или автора');
         $cost = json_decode($row['summa'], true);
         identity_test_require(is_array($cost) && $cost['v'] === 1 && $cost['p'] === $row['prod'] &&
@@ -277,14 +288,28 @@ foreach (array(array('',''), array('s-fixture','https://billy-partners.kontur.ru
     $createdRandSql = mysql_real_escape_string($first['rand']);
     identity_test_require((int)identity_test_scalar("SELECT COUNT(*) FROM document_data WHERE rand='".$createdRandSql."'") === 1,
         'PHP-счёт не сохранил реквизиты документов');
-    identity_test_require((int)identity_test_scalar("SELECT COUNT(*) FROM bills_voovi_links WHERE schet_rand='".$createdRandSql."'") === 0,
-        'Новый PHP-счёт создал связь без распознанного документа Контура');
+    $link = identity_test_query("SELECT BillId, legacy_number_before FROM bills_voovi_links WHERE schet_rand='".$createdRandSql."'");
+    $pending = mysql_fetch_assoc($link);
+    if ($creatingKonturInvoice) {
+        identity_test_require($pending && $pending['BillId'] === null &&
+            $pending['legacy_number_before'] === VOOVI_AGENCY_INTENT &&
+            strpos($output, 'kontur_invoice.php?rand=') !== false,
+            'Новый счёт должен открывать оформление без привязки к существующему документу');
+        $agency = voovi_agency_for_invoice($first['rand']);
+        identity_test_require(count($agency) === 1 && $agency[0]['dagent'] === VOOVI_AGENCY_PENDING &&
+            (int)$agency[0]['shtsert'] === 2, 'Потеряны новые ожидания АВ по тарифам Voovi');
+    } elseif ($isRenewal) {
+        identity_test_require($pending && $pending['BillId'] === 'shared-bill',
+            'Ручное сохранение должно сохранить связь по известному номеру Контура');
+    } else {
+        identity_test_require(!$pending, 'Ручное сохранение создало лишнюю связь с Контуром');
+    }
     $count = identity_test_scalar('SELECT COUNT(*) FROM schet');
     $runEdit($create);
     identity_test_require(identity_test_scalar('SELECT COUNT(*) FROM schet') === $count,
         'Повтор нового PHP POST создал дубликат счёта');
     $numbers[] = $first['ns']; $rands[] = $first['rand'];
 }
-identity_test_require(count(array_unique($numbers)) === 3 && count(array_unique($rands)) === 3,
+identity_test_require(count(array_unique($numbers)) === 4 && count(array_unique($rands)) === 4,
     'Разным новым PHP-счетам выданы одинаковые номер или rand');
-echo "Actual PHP invoice creation: Savoir only, saved Kontur number, other supplier number and repeat POST — OK\n";
+echo "Actual PHP invoice creation: manual supplier details, new Kontur invoice and repeat POST — OK\n";
