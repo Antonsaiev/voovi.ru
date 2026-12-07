@@ -1,5 +1,7 @@
 <?php
 // Общие правила выборки для счётчика, списка и статистики. Без записи в БД.
+const COMPANY_LEGACY_EMPTY_REFUSAL_DATE = '1941-06-22';
+
 function company_invoice_date($value, $fallback)
 {
     if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts) ||
@@ -14,11 +16,22 @@ function company_invoice_period($from, $to)
     return $from <= $to ? array($from, $to) : array(date('Y-m-01'), date('Y-m-t'));
 }
 
+function company_invoice_has_recorded_refusal($invoice)
+{
+    $date = (string)$invoice['dateotkaz'];
+    if ($date === COMPANY_LEGACY_EMPTY_REFUSAL_DATE) {
+        return (int)$invoice['ktootkaz'] > 0 || (int)$invoice['prichotk'] > 0;
+    }
+
+    return !in_array($date, array('', '0', '0000-00-00'), true);
+}
+
 function company_pending_renewals_sql($from, $to)
 {
     list($from, $to) = company_invoice_period($from, $to);
     return "schet.del='0' AND schet.cher='0' AND schet.otk='0' AND schet.prodlens='0' AND schet.prodlenks='0' AND " .
-        "(schet.dateotkaz IS NULL OR schet.dateotkaz IN ('','0000-00-00')) AND " .
+        "(schet.dateotkaz IS NULL OR schet.dateotkaz IN ('','0000-00-00') OR " .
+        "(schet.dateotkaz='".COMPANY_LEGACY_EMPTY_REFUSAL_DATE."' AND COALESCE(schet.ktootkaz,0)<=0 AND COALESCE(schet.prichotk,0)<=0)) AND " .
         "((schet.tipprod IN ('Сертификат','Сер/Пос') AND schet.prodlens='0' AND schet.dataprod BETWEEN '$from' AND '$to') OR " .
         "(schet.tipprod IN ('Поставка','Сер/Пос') AND schet.prodlenks='0' AND schet.datasert BETWEEN '$from' AND '$to')) AND " .
         // A new bill already closes the source's waiting-for-renewal stage,

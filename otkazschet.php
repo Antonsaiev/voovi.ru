@@ -1,6 +1,7 @@
 <?php
 require 'conf.php';
 require_once 'schet_identity.php';
+require_once __DIR__.'/company_invoice_filters.php';
 header('Content-Type: application/json; charset=utf-8');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405); echo json_encode(array('error'=>'Используйте форму счёта')); exit;
@@ -38,7 +39,7 @@ try {
             voovi_schet_rollback();
             echo json_encode(array('rand'=>$rand, 'reused'=>true)); exit;
         }
-        if ($shipped && !empty($row['dateotkaz']) && $row['dateotkaz'] !== '0000-00-00') {
+        if ($shipped && company_invoice_has_recorded_refusal($row)) {
             throw new RuntimeException('Отказ по этому счёту уже оформлен. Обновите список.');
         }
         $source[] = $row;

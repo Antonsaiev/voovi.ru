@@ -18,7 +18,7 @@ mysql_query('SET NAMES utf8');
 function company_query($sql) { $result=mysql_query($sql); company_test($result !== false,mysql_error()); return $result; }
 // Fixture tables are created only in the separately guarded disposable database.
 company_query('DROP TABLE IF EXISTS schet');
-company_query("CREATE TABLE schet(id INT,idkli VARCHAR(50) DEFAULT 'client',dateotkaz DATE DEFAULT NULL,akt CHAR(1) DEFAULT '0',rand VARCHAR(50),ns VARCHAR(50),produkt INT,`del` CHAR(1),cher CHAR(1),otk CHAR(1),tipprod VARCHAR(50),prodlens CHAR(1),prodlenks CHAR(1),dataprod DATE,datasert DATE,shetold VARCHAR(50),prichotk INT,price VARCHAR(50),priceks VARCHAR(50),y VARCHAR(4),m VARCHAR(2),d VARCHAR(2))");
+company_query("CREATE TABLE schet(id INT,idkli VARCHAR(50) DEFAULT 'client',dateotkaz DATE DEFAULT NULL,ktootkaz INT DEFAULT 0,akt CHAR(1) DEFAULT '0',rand VARCHAR(50),ns VARCHAR(50),produkt INT,`del` CHAR(1),cher CHAR(1),otk CHAR(1),tipprod VARCHAR(50),prodlens CHAR(1),prodlenks CHAR(1),dataprod DATE,datasert DATE,shetold VARCHAR(50),prichotk INT,price VARCHAR(50),priceks VARCHAR(50),y VARCHAR(4),m VARCHAR(2),d VARCHAR(2))");
 company_query('DROP TABLE IF EXISTS produkti');
 company_query('CREATE TABLE produkti(id INT,parent INT)');
 company_query('DROP TABLE IF EXISTS prichotk');
@@ -80,6 +80,17 @@ company_query("UPDATE schet SET `del`='0',otk='1',cher='0' WHERE rand='next'");
 company_test(company_pending_ids() === array('both'), 'Draft next bill excludes source');
 company_query("UPDATE schet SET otk='0',idkli='different-client' WHERE rand='next'");
 company_test(company_pending_ids() === array('both'), 'Other client with same number excludes source');
-company_query("UPDATE schet SET dateotkaz='2026-12-21' WHERE rand='both'");
-company_test(company_pending_ids() === array(), 'Recorded refusal on source not excluded');
+$legacyDate = COMPANY_LEGACY_EMPTY_REFUSAL_DATE;
+$refusalCases = array(
+    array($legacyDate, 0, 0, false),
+    array($legacyDate, 3, 0, true),
+    array($legacyDate, 0, 1, true),
+    array('2026-12-21', 0, 0, true),
+);
+foreach ($refusalCases as list($date, $actor, $reason, $recorded)) {
+    $row = array('dateotkaz' => $date, 'ktootkaz' => $actor, 'prichotk' => $reason);
+    company_test(company_invoice_has_recorded_refusal($row) === $recorded, 'Refusal action disagrees with refusal fields');
+    company_query("UPDATE schet SET dateotkaz='$date', ktootkaz=$actor, prichotk=$reason WHERE rand='both'");
+    company_test(company_pending_ids() === ($recorded ? array() : array('both')), 'Renewal queue disagrees with refusal fields');
+}
 echo "Company renewal eligibility: issued bills, refusals, deleted/draft bills and client identity — OK\n";
