@@ -149,9 +149,20 @@ $koment = "UPDATE schet SET `otl3`='".date('Ymd')."', `sortir`='".$var."' WHERE 
 mysql_query($koment) or die(mysql_error($link));
 }
 
-if($_GET['tip'] == 'tipprod'){
-$koment = "UPDATE schet SET `tipprod`='".$_GET['tel']."' WHERE rand='".$_GET['rand']."'";
-mysql_query($koment) or die(mysql_error($link));
+if ($_GET['tip'] === 'tipprod') {
+    $type = isset($_GET['tel']) ? $_GET['tel'] : null;
+    if (!in_array($type, array('', 'Нет', 'Сертификат', 'Поставка', 'Сер/Пос'), true)) {
+        http_response_code(400);
+        exit('Некорректный тип продления');
+    }
+
+    $rand = mysql_real_escape_string($_GET['rand']);
+    $typeSql = mysql_real_escape_string($type);
+    $clearDatesSql = $type === '' ? ", `dataprod`='', `datasert`=''" : '';
+    if (!mysql_query("UPDATE schet SET `tipprod`='$typeSql'$clearDatesSql WHERE rand='$rand'")) {
+        http_response_code(500);
+        exit('Не удалось сохранить тип продления');
+    }
 }
 
 if($_GET['tip'] == 'issetprod'){

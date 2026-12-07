@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__.'/product_icon.php';
+
 $q = "SELECT * FROM ogrn WHERE id =$_GET[kli]";
 $result = mysql_query($q);
 $person = mysql_fetch_array($result);
@@ -200,7 +202,11 @@ echo '<td style="font-size: 14px;">';
 $rpod = "SELECT * FROM produkti WHERE id =".$row['produkt'];
 $resultrpod = mysql_query($rpod);
 $personrpod = mysql_fetch_array($resultrpod);
-echo $personrpod['name'];
+if (!empty($row['ns'])) {
+    echo invoice_product_link($personrpod, $row['ns'], true);
+} elseif (isset($personrpod['name'])) {
+    echo htmlspecialchars($personrpod['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
 echo '</td>';
 
 echo '<td  style="font-size: 14px;"';
@@ -269,7 +275,7 @@ if($cl3f == $cladf){
 echo "background:green; color:#fff;";
 }
 echo'">';
-echo ' <a  onclick = "openImageWindowsdoc'.$row['rand'].'(this.src);"><span class="glyphicon glyphicon-open-file"></span> </a>';
+echo ' <a  onclick = "openImageWindowsdoc'.$row['rand'].'(this.src);"><img src="/css/invoice-card.svg" width="20" height="20" alt="Открыть документ счёта"> </a>';
 
 echo '<script type="text/javascript">
   function openImageWindowsdoc'.$row['rand'].'(src) {
@@ -329,7 +335,7 @@ echo '<td>';
 $url = VOOVI_DOC_URL . '/different/dwdocs/' . $billId . '?type=bill_docx';
 echo '<a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" target="_blank" title="Скачать docx"><span class="glyphicon glyphicon-download-alt" aria-hidden="true"></span></a>';
 
-echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><span class='glyphicon glyphicon-share' aria-hidden='true'></span></a>";
+echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='/css/supplier-invoice.svg' width='20' height='20' alt='Счёт поставщика'></a>";
 echo '
 
 
@@ -1956,7 +1962,7 @@ echo '
 <th style="width:1px;"><span class="icon-print"></span></th>
 <th style="width:1px;"><span class="glyphicon glyphicon-eye-open"></span></th>
 <th style="width:1px;"><span class="glyphicon glyphicon-download-alt" aria-hidden="true"></span></th>
-<th style="width:1px;"><span class="glyphicon glyphicon-share" aria-hidden="true"></span></th>
+<th style="width:1px;"><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></th>
 </tr>
 </thead>
 <?php

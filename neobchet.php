@@ -573,11 +573,9 @@ endwhile;
 <th style="
     width: 7%;
 ">Выставил</th>
-<th><img src="/img/qwerty.png"></th>
+<th><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></th>
 <th><img src="/img/tablsc.png"></th>
-<th><img src="/img/ship.png"style="
-    width: 20px;
-"></th>
+<th><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></th>
 </tr>
 </thead>
 <tbody>
@@ -594,9 +592,9 @@ endwhile;
 <td style="background-color:<?echo $ncolordol;?>"><?$e=implode(" ", $alldolpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolordol;?>"><?echo $alldolstatus;?></td>
 <td><?$e=implode(" ", $alldolkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $alldolrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $alldologrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $alldolidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $alldollico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $alldolgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $alldolns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $alldolprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $alldolinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $alldolrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $alldologrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $alldolidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $alldollico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $alldolgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $alldolns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $alldolprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $alldolinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $alldolidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $alldolurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $alldolurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allopl);$i++){?>
@@ -612,9 +610,9 @@ endwhile;
 <td style="background-color:<?echo $ncoloropl;?>"><?$e=implode(" ", $alloplpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncoloropl;?>"><?echo $alloplstatus;?></td>
 <td><?$e=implode(" ", $alloplkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $alloplrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $alloplogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $alloplidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allopllico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $alloplgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $alloplns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $alloplprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $alloplinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $alloplrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $alloplogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $alloplidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allopllico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $alloplgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $alloplns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $alloplprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $alloplinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $alloplidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $alloplurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $alloplurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allgd);$i++){?>
@@ -630,9 +628,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorgd;?>"><?$e=implode(" ", $allgdpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorgd;?>"><?echo $allgdstatus;?></td>
 <td><?$e=implode(" ", $allgdkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allgdrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allgdogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allgdidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allgdlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allgdgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allgdns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allgdprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allgdinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allgdrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allgdogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allgdidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allgdlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allgdgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allgdns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allgdprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allgdinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allgdidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allgdurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allgdurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allnap);$i++){?>
@@ -648,9 +646,9 @@ endwhile;
 <td style="background-color:<?echo $ncolornap;?>"><?$e=implode(" ", $allnappriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolornap;?>"><?echo $allnapstatus;?></td>
 <td><?$e=implode(" ", $allnapkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allnaprand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allnapogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allnapidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allnaplico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allnapgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allnapns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allnapprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allnapinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allnaprand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allnapogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allnapidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allnaplico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allnapgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allnapns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allnapprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allnapinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allnapidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allnapurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allnapurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allotkl);$i++){?>
@@ -666,9 +664,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorotkl;?>"><?$e=implode(" ", $allotklpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorotkl;?>"><?echo $allotklstatus;?></td>
 <td><?$e=implode(" ", $allotklkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allotklrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allotklogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allotklidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allotkllico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allotklgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allotklns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allotklprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allotklinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allotklrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allotklogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allotklidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allotkllico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allotklgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allotklns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allotklprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allotklinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allotklidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allotklurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allotklurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allprov);$i++){?>
@@ -684,9 +682,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorprov;?>"><?$e=implode(" ", $allprovpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorprov;?>"><?echo $allprovstatus;?></td>
 <td><?$e=implode(" ", $allprovkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allprovrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allprovogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allprovidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allprovlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allprovgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allprovns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allprovprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allprovinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allprovrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allprovogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allprovidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allprovlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allprovgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allprovns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allprovprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allprovinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allprovidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allprovurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allprovurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allpos);$i++){?>
@@ -702,9 +700,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorpos;?>"><?$e=implode(" ", $allpospriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorpos;?>"><?echo $allposstatus;?></td>
 <td><?$e=implode(" ", $allposkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allposrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allposogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allposidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allposlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allposgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allposns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allposprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allposinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allposrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allposogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allposidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allposlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allposgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allposns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allposprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allposinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allposidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allposurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allposurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allkkt);$i++){?>
@@ -720,9 +718,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorkkt;?>"><?$e=implode(" ", $allkktpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorkkt;?>"><?echo $allkktstatus;?></td>
 <td><?$e=implode(" ", $allkktkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allkktrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allkktogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allkktidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allkktlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allkktgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allkktns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allkktprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allkktinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allkktrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allkktogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allkktidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allkktlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allkktgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allkktns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allkktprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allkktinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allkktidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allkkturl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allkkturl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allkktk);$i++){?>
@@ -738,9 +736,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorkktk;?>"><?$e=implode(" ", $allkktkpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorkktk;?>"><?echo $allkktkstatus;?></td>
 <td><?$e=implode(" ", $allkktkkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allkktkrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allkktkogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allkktkidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allkktklico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allkktkgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allkktkns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allkktkprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allkktkinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allkktkrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allkktkogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allkktkidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allkktklico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allkktkgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allkktkns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allkktkprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allkktkinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allkktkidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allkktkurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allkktkurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allvie);$i++){?>
@@ -756,9 +754,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorvie;?>"><?$e=implode(" ", $allviepriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorvie;?>"><?echo $allviestatus;?></td>
 <td><?$e=implode(" ", $allviekto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allvierand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allvieogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allvieidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allvielico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allviegr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allviens[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allvieprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allvieinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allvierand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allvieogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allvieidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allvielico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allviegr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allviens[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allvieprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allvieinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allvieidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allvieurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allvieurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allust);$i++){?>
@@ -774,9 +772,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorust;?>"><?$e=implode(" ", $allustpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorvust;?>"><?echo $alluststatus;?></td>
 <td><?$e=implode(" ", $allustkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allustrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allustogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allustidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allustlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allustgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allustns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allustprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allustinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allustrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allustogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allustidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allustlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allustgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allustns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allustprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allustinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allustidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allusturl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allusturl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allvust);$i++){?>
@@ -792,9 +790,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorvust;?>"><?$e=implode(" ", $allvustpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorvust;?>"><?echo $allvuststatus;?></td>
 <td><?$e=implode(" ", $allvustkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allvustrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allvustogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allvustidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allvustlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allvustgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allvustns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allvustprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allvustinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allvustrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allvustogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allvustidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allvustlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allvustgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allvustns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allvustprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allvustinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allvustidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allvusturl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allvusturl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allpol);$i++){?>
@@ -810,9 +808,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorpol;?>"><?$e=implode(" ", $allpolpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorpol;?>"><?echo $allpolstatus;?></td>
 <td><?$e=implode(" ", $allpolkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpolrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpologrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpolidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allpollico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allpolgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allpolns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpolprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpolinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpolrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpologrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpolidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allpollico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allpolgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allpolns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpolprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpolinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allpolidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allpolurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allpolurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allpolo);$i++){?>
@@ -828,9 +826,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorpolo;?>"><?$e=implode(" ", $allpolopriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorpolo;?>"><?echo $allpolostatus;?></td>
 <td><?$e=implode(" ", $allpolokto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpolorand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpoloogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpoloidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allpololico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allpologr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allpolons[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpoloprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpoloinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpolorand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpoloogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpoloidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allpololico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allpologr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allpolons[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpoloprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpoloinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allpoloidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allpolourl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allpolourl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allvoz);$i++){?>
@@ -846,9 +844,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorvoz;?>"><?$e=implode(" ", $allvozpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorvoz;?>"><?echo $allvozstatus;?></td>
 <td><?$e=implode(" ", $allvozkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allvozrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allvozogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allvozidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allvozlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allvozgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allvozns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allvozprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allvozinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allvozrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allvozogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allvozidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allvozlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allvozgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allvozns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allvozprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allvozinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allvozidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allvozurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allvozurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allcha);$i++){?>
@@ -864,9 +862,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorcha;?>"><?$e=implode(" ", $allchapriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorcha;?>"><?echo $allchastatus;?></td>
 <td><?$e=implode(" ", $allchakto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allcharand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allchaogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allchaidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allchalico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allchagr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allchans[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allchaprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allchainn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allcharand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allchaogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allchaidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allchalico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allchagr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allchans[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allchaprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allchainn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allchaidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allchaurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allchaurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allnaa);$i++){?>
@@ -882,9 +880,9 @@ endwhile;
 <td style="background-color:<?echo $ncolornaa;?>"><?$e=implode(" ", $allnaapriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolornaa;?>"><?echo $allnaastatus;?></td>
 <td><?$e=implode(" ", $allnaakto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allnaarand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allnaaogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allnaaidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allnaalico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allnaagr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allnaans[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allnaaprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allnaainn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allnaarand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allnaaogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allnaaidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allnaalico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allnaagr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allnaans[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allnaaprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allnaainn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allnaaidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allnaaurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allnaaurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allpust);$i++){?>
@@ -900,9 +898,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorpust;?>"><?$e=implode(" ", $allpustpriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorpust;?>"><?echo $allpuststatus;?></td>
 <td><?$e=implode(" ", $allpustkto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpustrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpustogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpustidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allpustlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allpustgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allpustns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpustprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpustinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpustrand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpustogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpustidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allpustlico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allpustgr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allpustns[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpustprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpustinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allpustidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allpusturl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allpusturl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 <?for($i=0;$i<count($allpere);$i++){?>
@@ -918,9 +916,9 @@ endwhile;
 <td style="background-color:<?echo $ncolorpere;?>"><?$e=implode(" ", $allperepriceks[$i]);print_r($e);?></td>
 <td style="background-color:<?echo $ncolorpere;?>"><?echo $allperestatus;?></td>
 <td><?$e=implode(" ", $allperekto[$i]);print_r($e);?></td>
-<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpererand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpereogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpereidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allperelico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allperegr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allperens[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpereprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpereinn[$i]);print_r($e);?>"><img src="/img/qwerty.png"></a></td>
+<td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<?$e=implode(" ", $allpererand[$i]);print_r($e);?>&p=0&ogrn=<?$e=implode(" ", $allpereogrn[$i]);print_r($e);?>&kli=<?$e=implode(" ", $allpereidkli[$i]);print_r($e);?>&lico=<?$e=implode(" ", $allperelico[$i]);print_r($e);?>&gr=<?$e=implode(" ", $allperegr[$i]);print_r($e);?>&nomerschet=<?$e=implode(" ", $allperens[$i]);print_r($e);?>&produkt=<?$e=implode(" ", $allpereprodukti[$i]);print_r($e);?>&inn=<?$e=implode(" ", $allpereinn[$i]);print_r($e);?>"><img src="/css/invoice-card.svg" width="20" height="20" alt="Карточка счёта Voovi"></a></td>
 <td><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<?$e=implode(" ", $allpereidkli[$i]);print_r($e);?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?$e=implode(" ", $allpereurl[$i]);print_r($e);?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<td><a target="_blank" href=<?$e=implode(" ", $allpereurl[$i]);print_r($e);?>><img src="/css/supplier-invoice.svg" width="20" height="20" alt="Счёт поставщика"></a></td>
 </tr>					
 <?}?>
 </tbody>

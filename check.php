@@ -311,18 +311,6 @@ $fullName = short_name($userdata);
             flex: 0 0 190px;
             padding: 0 !important;
         }
-        .company-remote-pane #tablschetog {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: stretch;
-            gap: 8px;
-        }
-        .company-remote-pane #tablschetog .tipschet {
-            width: 152px !important;
-            height: auto !important;
-            flex: 0 0 152px;
-            margin: 0 !important;
-        }
         .company-remote-pane .procschet {
             width: 100%;
             height: auto;
@@ -429,32 +417,8 @@ $fullName = short_name($userdata);
             overflow: visible !important;
             text-overflow: clip !important;
         }
-        .company-table-pane .schet-table .schet-control-date-col {
-            overflow: hidden !important;
-            text-overflow: ellipsis;
-        }
-        .company-table-pane .schet-table .schet-control-date-col ul {
-            display: flex;
-            align-items: center;
-            gap: 2px;
-            max-width: 100%;
-            min-width: 0;
-            overflow: hidden;
-        }
-        .company-table-pane .schet-table .schet-control-date-col li {
-            display: block;
-            min-width: 0;
-            max-width: 100%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .company-table-pane .schet-table .schet-control-date-col img {
-            flex: 0 0 auto;
-            max-width: 14px;
-        }
-        .company-table-pane .schet-table th:nth-last-child(-n+4),
-        .company-table-pane .schet-table td:nth-last-child(-n+4),
+        .company-table-pane .schet-table th:nth-last-child(-n+3),
+        .company-table-pane .schet-table td:nth-last-child(-n+3),
         .company-table-pane .schet-table th:first-child,
         .company-table-pane .schet-table td:first-child {
             width: 30px !important;

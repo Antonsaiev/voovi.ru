@@ -1,6 +1,7 @@
 <?php
 # подключаем конфиг
 include 'conf.php';  
+require_once __DIR__.'/product_icon.php';
 
 # проверка авторизации
 if (isset($_COOKIE['id']) and isset($_COOKIE['hash'])) 
@@ -28,33 +29,6 @@ $productError = '';
 function product_h($value)
 {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-}
-
-function product_icon_url($value)
-{
-    $value = trim((string)$value);
-    if ($value === '' || $value === '0' || $value === '1') {
-        return '/img/product_icons_20x20.png';
-    }
-    if (preg_match('/^url\((["\']?)(.*?)\1\)$/', $value, $matches)) {
-        $value = trim($matches[2]);
-    }
-    if ($value === '') {
-        return '/img/product_icons_20x20.png';
-    }
-    if ($value[0] !== '/') {
-        $value = '/'.ltrim($value, '/');
-    }
-    if (strpos($value, '/img/') !== 0) {
-        return '/img/product_icons_20x20.png';
-    }
-
-    return $value;
-}
-
-function product_icon_is_sprite($url)
-{
-    return $url === '/img/product_icons_20x20.png';
 }
 
 function product_save_uploaded_icon($productId, $fieldName, &$error)

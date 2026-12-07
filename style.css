@@ -2449,9 +2449,57 @@
 	font-size:12px!important;
 	text-decoration:none;
 }
-.toha-table-shell .toha-schet-table a:hover,
-.toha-table-shell .toha-schet-table a:focus{
+.toha-table-shell .toha-schet-table a:not(.invoice-product-link):hover,
+.toha-table-shell .toha-schet-table a:not(.invoice-product-link):focus{
 	text-decoration:underline;
+}
+a.invoice-product-link{
+	box-sizing:border-box;
+	display:flex;
+	width:fit-content;
+	max-width:100%;
+	min-height:30px;
+	align-items:center;
+	gap:5px;
+	padding:3px 6px;
+	border:1px solid #c9dbe9;
+	border-radius:6px;
+	background:#f1f7fc;
+	color:#16527d;
+	font-size:12px;
+	font-weight:700;
+	line-height:1.35;
+	text-align:left;
+	text-decoration:none;
+	white-space:normal;
+}
+a.invoice-product-link:hover,
+a.invoice-product-link:focus{
+	border-color:#8cb6d5;
+	background:#e2f0fa;
+	color:#103e60;
+	text-decoration:none;
+}
+a.invoice-product-link:focus-visible{
+	outline:2px solid #246f9f;
+	outline-offset:2px;
+}
+.invoice-product-link-icon{
+	flex:none;
+	object-fit:contain;
+}
+.invoice-product-link-label{
+	min-width:0;
+	overflow-wrap:break-word;
+}
+.invoice-product-link-chevron{
+	flex:none;
+	width:6px;
+	height:6px;
+	margin:0 2px 0 1px;
+	border-top:1.5px solid currentColor;
+	border-right:1.5px solid currentColor;
+	transform:rotate(45deg);
 }
 .kartklient-schet-table-shell{
 	margin-top:0;
@@ -2632,7 +2680,6 @@
 	/* Выпадающие списки панели должны быть поверх следующих карточек. */
 	z-index:10;
 	top:70px;
-	align-self:start;
 	display:flex;
 	flex-direction:column;
 	gap:8px;

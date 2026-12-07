@@ -25,6 +25,11 @@ handler(null, {status: 0, responseText: 'private technical error'}, {url: 'otkaz
 assert.equal(messages.pop(), 'Не удалось получить результат отказа. Обновите список, прежде чем повторять действие.');
 assert.equal(hidden, 4);
 handler(null, {status: 500}, {url: 'other.php'});
+const inlineError = {hidden: true, textContent: ''};
+const form = {id: 'companyInvoiceRefusalForm', querySelector: () => inlineError};
+handler(null, {status: 400, responseJSON: {error: 'Счёт уже закрыт.'}}, {url: '/otkazschet.php', context: form});
+assert.equal(inlineError.hidden, false);
+assert.equal(inlineError.textContent, 'Счёт уже закрыт.');
 assert.equal(messages.length, 0);
 assert.equal(hidden, 4);
 console.log('Invoice refusal UI: safe errors, uncertain response and fragment reload — OK');

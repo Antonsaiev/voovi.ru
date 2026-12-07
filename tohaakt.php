@@ -264,7 +264,7 @@ echo "</div>";
 <th >Комментарии</th>
 <th style="width: 180px;">Контакты</th>
 <th style="width: 1px;"><span class="glyphicon glyphicon-ruble" aria-hidden="true"></span></th>
-<th style="width: 1px;"><span class="glyphicon glyphicon-open-file" aria-hidden="true"></span></th>
+<th style="width: 1px;"><img src="/css/invoice-card.svg" width="20" height="20" alt="Документ счёта"></th>
 <th style="width: 60px; text-align: center;">Услуга</th>
 <th style="width: 1px;">Исполнитель</th>
 <th style="width: 1px;">Открыть</th>
@@ -391,7 +391,7 @@ echo '</td>';
 echo '<td style="text-align: center;font-size: 14px;
 padding: 0;">';
 
-echo ' <span class="glyphicon glyphicon-open-file" data-toggle="modal" data-target="#myModal'.$row['rand'].'doc"></span> ';
+echo ' <img src="/css/invoice-card.svg" width="20" height="20" alt="Открыть документ счёта" data-toggle="modal" data-target="#myModal'.$row['rand'].'doc"> ';
 
 echo '</td>';
 

@@ -924,6 +924,17 @@ $zs = $ps['nomerschet'] + 1;
 $qre = "SELECT * FROM `produkti` WHERE id =$_GET[parent]";
 $resultre = mysql_query($qre);
 $personre = mysql_fetch_array($resultre);
+
+function newschet_redirect_after_save($url, $userId, $previousSchetRand)
+{
+    echo '<script>';
+    if ($previousSchetRand !== null) {
+        $storageKey = json_encode('voovi:invoice-renewal-saved:'.(int)$userId);
+        echo 'try { window.localStorage.setItem('.$storageKey.', Date.now()+":"+Math.random()); } catch (error) {}';
+    }
+    echo 'window.location.href='.json_encode($url).';</script>';
+}
+
 try {
 if(isset($_POST['submitsch'])){
     $creatingKonturInvoice = $_POST['submitsch'] === 'kontur';
@@ -1115,9 +1126,7 @@ if(isset($_POST['submitsch'])){
             voovi_capture_invoice_prices($shetrand, $validatedTariffs);
 			voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], null);
         voovi_schet_commit($shetrand);
-        echo '<script type="text/javascript">';
-		echo 'window.location.href='.json_encode($newschetAfterCreateUrl).';';
-		echo '</script>';
+        newschet_redirect_after_save($newschetAfterCreateUrl, $userdata['users_id'], $previousSchetRand);
 	}
     else{
 		$aktivn = "INSERT INTO `aktivn` (`data`,`deistvie`,`users`,`gmd`,`tip`) VALUES ('". date("d.m.Y; H:i:s") ."','Новый счет','".$userdata['users_id']."','".date("Ymd")."','')";
@@ -1312,9 +1321,7 @@ if(isset($_POST['submitsch'])){
         voovi_capture_invoice_prices($shetrand, $validatedTariffs);
         voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], null);
         voovi_schet_commit($shetrand);
-        echo '<script type="text/javascript">';
-        echo 'window.location.href='.json_encode($newschetAfterCreateUrl).';';
-        echo '</script>';
+        newschet_redirect_after_save($newschetAfterCreateUrl, $userdata['users_id'], $previousSchetRand);
 
 		$mamba = voovi_tarif_schet_query($_GET['parent'], isset($_GET['rand']) ? $_GET['rand'] : '');
 		$rmamba = voovi_schet_query($mamba);
@@ -1468,9 +1475,7 @@ if(isset($_POST['submitsch'])){
             voovi_capture_invoice_prices($shetrand, $validatedTariffs);
             voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], null);
         voovi_schet_commit($shetrand);
-        echo '<script type="text/javascript">';
-            echo 'window.location.href='.json_encode($newschetAfterCreateUrl).';';
-            echo '</script>';
+        newschet_redirect_after_save($newschetAfterCreateUrl, $userdata['users_id'], $previousSchetRand);
 		//---------------------------------------------------------------------------
 		}
 		}
@@ -1541,9 +1546,7 @@ voovi_replace_schet_tariffs($shetrand, $validatedTariffs, $changes);
 voovi_capture_invoice_prices($shetrand, $validatedTariffs);
 voovi_agency_save_from_form($shetrand, $newschetProductId, $_POST, $userdata['users_id'], $previousAgency);
 voovi_schet_commit($shetrand);
-echo '<script type="text/javascript">';
-echo 'window.location.href="/kartklient.php?id='.$_GET['id'].'";';
-echo '</script>';
+newschet_redirect_after_save('/kartklient.php?id='.$newschetClientId, $userdata['users_id'], $previousSchetRand);
 
 
 }

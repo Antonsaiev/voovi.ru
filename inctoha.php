@@ -145,8 +145,13 @@ $(document).ready(function(){
         $personrpod = mysql_fetch_array($resultrpod);
     }
 
-//echo $personrpod['name'];
-    echo '<a style="font-size: 14px;" href="' . VOOVI_DOC_URL . '/payments/EditTarifSchet?n_schet=' . $ns_for_link . '">' . $personrpod['name'] . '</a>';
+    if ($renderClientInvoices || !empty($render_toha_product_icons)) {
+        require_once __DIR__.'/product_icon.php';
+        echo invoice_product_link($personrpod, $ns_for_link);
+    } else {
+        $productLabel = isset($personrpod['name']) ? $personrpod['name'] : '';
+        echo '<a style="font-size: 14px;" href="' . VOOVI_DOC_URL . '/payments/EditTarifSchet?n_schet=' . $ns_for_link . '">' . $productLabel . '</a>';
+    }
     if($userdata['users_id'] == 1){
         echo '/'.$row['produkt'].'/'.$udospersonrpod['parent'];
     }
@@ -523,7 +528,7 @@ $(document).ready(function(){
     echo'>';
 
 
-    echo '<a  onclick="doc'.$row['rand'].'()"><span class="glyphicon glyphicon-open-file"></span></a>
+    echo '<a  onclick="doc'.$row['rand'].'()"><img src="/css/invoice-card.svg" width="20" height="20" alt="Открыть документ счёта"></a>
     <script type="text/javascript">
     function doc'.$row['rand'].'()
     {
@@ -708,7 +713,7 @@ $("#generacinfo'.$row['rand'].'").load(" #generacinfo'.$row['rand'].'");
         echo "<a href='kartklient.php?id=".$row['idkli']."'><span class='glyphicon glyphicon-folder-open' aria-hidden='true'></span></a>";
         if($row['url'] == "0"){
         }else{
-            echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><span class='glyphicon glyphicon-share' aria-hidden='true'></span></a>";
+            echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='/css/supplier-invoice.svg' width='20' height='20' alt='Счёт поставщика'></a>";
         }
         echo '</td>';
     }

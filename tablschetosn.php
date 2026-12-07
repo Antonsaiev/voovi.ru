@@ -1,25 +1,97 @@
 <?
-include 'conf.php';
+require_once 'conf.php';
 require_once 'schet_identity.php';
 require_once 'company_invoice_filters.php';
+require_once __DIR__.'/invoice_reminder_settings.php';
+require_once __DIR__.'/product_icon.php';
 list($_GET['ds'], $_GET['df']) = company_invoice_period(isset($_GET['ds']) ? $_GET['ds'] : '', isset($_GET['df']) ? $_GET['df'] : '');
+$_GET['ogr'] = isset($_GET['ogr']) ? (string)(int)$_GET['ogr'] : '0';
+$showAll = isset($_GET['tipi']) && $_GET['tipi'] === 'all';
+$renewalQueuePageSize = 100;
+$renewalQueueLimit = '';
+if (isset($renewalQueuePage)) {
+    $offset = ($renewalQueuePage - 1) * $renewalQueuePageSize;
+    $limit = $renewalQueuePageSize + 1;
+    $renewalQueueLimit = " ORDER BY schet.rand LIMIT $limit OFFSET $offset";
+}
 $invoiceActionUser = voovi_schet_authenticated_user();
-?>
-<script>
-(function ($) {
-    // Фрагмент таблицы перезагружается: обработчик всегда остаётся в одном экземпляре.
-    $(document).off('ajaxError.vooviInvoiceRefusal').on('ajaxError.vooviInvoiceRefusal', function (event, xhr, settings) {
-        if (!/(^|\/)otkazschet\.php(?:\?|$)/.test(settings.url || '')) return;
-        var data = xhr.responseJSON;
-        if (!data) { try { data = JSON.parse(xhr.responseText); } catch (_) {} }
-        var message = data && typeof data.error === 'string' ? data.error :
-            (xhr.status === 403 ? 'Обновите страницу и войдите в Voovi, чтобы выполнить отказ.' : 'Не удалось получить результат отказа. Обновите список, прежде чем повторять действие.');
-        $('#modal-shadowkube, #kube').hide();
-        window.alert(message);
-    });
-}(jQuery));
-</script>
-<?php
+
+function company_invoice_product_cell($product)
+{
+    $name = htmlspecialchars((string)$product['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    echo '<td class="schet-product-col"><span class="company-invoice-product">'
+        .invoice_product_icon($product).'<span>'.$name.'</span></span></td>';
+}
+
+function company_invoice_reminder_cell($invoice, $user)
+{
+    $settings = array(
+        'rand' => $invoice['rand'],
+        'number' => $invoice['ns'],
+        'organization' => $invoice['ogrn'],
+        'reminders' => json_encode(invoice_reminder_settings($invoice)),
+        'token' => voovi_schet_form_token('invoice-reminder:'.$invoice['rand'], $user),
+    );
+    ?>
+    <td class="invoice-reminder-cell"><button type="button" class="invoice-reminder-button" aria-haspopup="dialog" title="Настроить напоминание" aria-label="Настроить напоминание"<?php
+    foreach ($settings as $key => $value) {
+        echo ' data-'.$key.'="'.htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"';
+    }
+    ?>><span class="invoice-reminder-summary"><span class="icon-alarm invoice-reminder-icon" aria-hidden="true"></span><span class="invoice-reminder-value" hidden></span></span><span class="invoice-reminder-comment" hidden></span></button></td>
+    <?php
+}
+
+function company_invoice_link_cells($invoice)
+{
+    $cardUrl = VOOVI_MAIN_URL.'/komnete.php?'.http_build_query(array(
+        'id' => 1,
+        'rand' => $invoice['rand'],
+        'p' => 0,
+        'ogrn' => isset($invoice['orgh']) ? $invoice['orgh'] : $invoice['ogrn'],
+        'kli' => $invoice['idkli'],
+        'lico' => $invoice['lico'],
+        'gr' => $invoice['gr'],
+        'nomerschet' => $invoice['ns'],
+        'produkt' => $invoice['produkt'],
+        'inn' => $invoice['inn'],
+    ));
+    $supplierUrl = trim((string)$invoice['url']);
+    $supplierScheme = strtolower((string)parse_url($supplierUrl, PHP_URL_SCHEME));
+    ?>
+    <td class="schet-action-cell"><a href="<?php echo htmlspecialchars($cardUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Карточка счёта Voovi" aria-label="Карточка счёта Voovi"><img src="/css/invoice-card.svg" width="20" height="20" alt=""></a></td>
+    <td class="schet-action-cell"><?php if (in_array($supplierScheme, array('http', 'https'), true) && filter_var($supplierUrl, FILTER_VALIDATE_URL)) { ?><a href="<?php echo htmlspecialchars($supplierUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Счёт поставщика" aria-label="Счёт поставщика"><img src="/css/supplier-invoice.svg" width="20" height="20" alt=""></a><?php } ?></td>
+    <?php
+}
+
+function company_invoice_action_cell($invoice, $user, $renewalList)
+{
+    $url = VOOVI_MAIN_URL.'/newschet.php?'.http_build_query(array(
+        'id' => $invoice['idkli'],
+        'parent' => $invoice['produkt'],
+        'ogrn' => $invoice['orgh'],
+        'inn' => $invoice['inn'],
+        'kpp' => $invoice['kpp'],
+        'tip' => $_GET['ogr'],
+        'head' => '',
+        'oldns' => $invoice['ns'],
+    ));
+    $settings = array(
+        'rand' => $invoice['rand'],
+        'number' => $invoice['ns'],
+        'organization' => $invoice['ogrn'],
+        'url' => $url,
+        'label' => $renewalList ? 'Выставить счёт' : 'Продлить',
+        'type' => $renewalList ? 'prod' : '',
+        'token' => voovi_schet_form_token('otkazschet.php:'.$invoice['rand'], $user),
+    );
+    ?>
+    <td class="company-invoice-actions-cell"><button type="button" class="company-invoice-actions-trigger" aria-haspopup="dialog" aria-label="Действия по счёту" title="Действия по счёту"<?php
+    foreach ($settings as $key => $value) {
+        echo ' data-'.$key.'="'.htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"';
+    }
+    ?>><span class="company-invoice-actions-icon" aria-hidden="true"></span></button></td>
+    <?php
+}
 
 if (!function_exists('schet_tip_text')) {
     function schet_tip_from_tipprod($row) {
@@ -154,14 +226,112 @@ $h=0;
 $dataproms = isset($_GET['ys'], $_GET['ms'], $_GET['dayys']) ? $_GET['ys'].'-'.$_GET['ms'].'-'.$_GET['dayys'] : $_GET['ds'];
 $datapromf = isset($_GET['yf'], $_GET['mf'], $_GET['dayyf']) ? $_GET['yf'].'-'.$_GET['mf'].'-'.$_GET['dayyf'] : $_GET['df'];
 list($dataproms, $datapromf) = company_invoice_period($dataproms, $datapromf);
-$dss=$_SESSION['ds'];
-$dff=$_SESSION['df'];
-$tips=$_COOKIE['tip'];
 $m=date('m');
+$uslugiogrn = $_GET['ogr'] === '0' ? '' : "uslugi.id='".$_GET['ogr']."' AND ";
+if ($_GET['tip'] === 'prod' && $_GET['tipi'] === '2') {
+    $pendingWhere = company_pending_renewals_sql($_GET['ds'], $_GET['df']);
+    $renewalJoins = "FROM schet LEFT JOIN produkti ON schet.produkt=produkti.id LEFT JOIN uslugi ON produkti.parent=uslugi.id";
+    $renewalFilter = "WHERE $uslugiogrn $pendingWhere GROUP BY schet.rand";
+    if (!empty($renewalQueueBatch)) {
+        $after = mysql_real_escape_string($_GET['after']);
+        $renewalFilter = "WHERE $uslugiogrn $pendingWhere AND schet.rand > '$after' GROUP BY schet.rand";
+        $renewalQueueLimit = " ORDER BY schet.rand LIMIT $limit";
+    }
+    if (isset($renewalQueuePage) && empty($renewalQueueBatch)) {
+        $countResult = mysql_query("SELECT COUNT(*) AS total FROM (SELECT schet.rand $renewalJoins $renewalFilter) AS renewal_queue");
+        if (!$countResult) {
+            http_response_code(500);
+            return;
+        }
+        $renewalQueueTotal = (int)mysql_fetch_assoc($countResult)['total'];
+    }
+
+    $r = mysql_query("SELECT schet.id,schet.idkli,schet.lico,schet.gr,schet.url,schet.ogrn as orgh,schet.ns,schet.rand,schet.kto,schet.datebron,schet.datezvon,schet.nomerschetks,schet.inn,DATE_FORMAT(schet.dataprod,'%m') as date_po,DATE_FORMAT(schet.dataprod,'%Y') as date_poy,DATE_FORMAT(schet.datasert,'%m') as date_se,DATE_FORMAT(schet.datasert,'%Y') as date_sey,schet.timezvon,schet.messagez,schet.messageb,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,schet.dataprod,schet.datasert,users.f_name,users.l_name,users.o_name,schet.prodlenks,schet.prodlens,schet.produkt $renewalJoins LEFT JOIN users ON schet.kto=users.users_id $renewalFilter$renewalQueueLimit");
+    if (!$r) {
+        http_response_code(500);
+        return;
+    }
+    $hasNextRenewalPage = isset($renewalQueuePage) && mysql_num_rows($r) > $renewalQueuePageSize;
+    $lastRenewal = '';
+    ob_start();
+    while ((!isset($renewalQueuePage) || $h < $renewalQueuePageSize) && ($res = mysql_fetch_assoc($r))) :
 ?>
+<tr value="<?php echo $res['id'];?>"class="schetprodlenie">
+<?php $h++; $lastRenewal = (string)$res['rand']; ?>
+<td><?php echo isset($renewalQueuePage) ? $offset + $h : $h; ?></td>
+<td style="background:#C1BBBB;"><?echo $res['ns'];?><p><?echo $res['nomerschetks'];?></p></td>
+<td class="schet-waiting-cell" title="Ожидаем дату счёта" aria-label="Ожидаем дату счёта"><span class="icon-clock" aria-hidden="true"></span></td>
+<td class="schet-waiting-cell" title="Ожидаем номер счёта" aria-label="Ожидаем номер счёта"><span class="icon-clock" aria-hidden="true"></span></td>
+<td><?echo $res['inn'];?></td>
+<td><?echo $res['kpp'];?></td>
+<td style="width: 30%;"><?echo $res['ogrn'];?></td>
+<?php company_invoice_product_cell($res); ?>
+<td><?php echo htmlspecialchars(implode(' / ', array_keys(company_pending_parts($res, $_GET['ds'], $_GET['df']))), ENT_QUOTES, 'UTF-8'); ?></td>
+<td><?echo $res['priceks'];?></td>
+<td><?echo $res['price'];?></td>
+<td style="width: 4%;"><?php foreach (company_pending_parts($res, $_GET['ds'], $_GET['df']) as $partDate) { echo '<div>'.htmlspecialchars($partDate, ENT_QUOTES, 'UTF-8').'</div>'; } ?></td>
+<?php if (!isset($renewalQueuePage)) { ?>
+    <td style="width: 7%;background:#C1BBBB;">не продлено</td>
+<?php } ?>
+<td style="width: 7%;"><?echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';?></td>
+<?php company_invoice_reminder_cell($res, $invoiceActionUser); ?>
+<?php company_invoice_action_cell($res, $invoiceActionUser, true); ?>
+<?php company_invoice_link_cells($res); ?>
+</tr>
+<?php
+    endwhile;
+    $renewalRows = ob_get_clean();
+    if (!empty($renewalQueueBatch)) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(array('rows' => $renewalRows, 'next' => $hasNextRenewalPage ? $lastRenewal : null));
+        return;
+    }
+}
+
+?>
+<script>
+(function ($) {
+    // Фрагмент таблицы перезагружается: обработчик всегда остаётся в одном экземпляре.
+    $(document).off('ajaxError.vooviInvoiceRefusal').on('ajaxError.vooviInvoiceRefusal', function (event, xhr, settings) {
+        if (!/(^|\/)otkazschet\.php(?:\?|$)/.test(settings.url || '')) return;
+        var data = xhr.responseJSON;
+        if (!data) { try { data = JSON.parse(xhr.responseText); } catch (_) {} }
+        var message = data && typeof data.error === 'string' ? data.error :
+            (xhr.status === 403 ? 'Обновите страницу и войдите в Voovi, чтобы выполнить отказ.' : 'Не удалось получить результат отказа. Обновите список, прежде чем повторять действие.');
+        if (settings.context && settings.context.id === 'companyInvoiceRefusalForm') {
+            var error = settings.context.querySelector('[data-action-error]');
+            error.textContent = message;
+            error.hidden = false;
+            return;
+        }
+        $('#modal-shadowkube, #kube').hide();
+        window.alert(message);
+    });
+}(jQuery));
+</script>
 <?php if ($_GET['tip'] === 'otk') { include 'company_refusal_statistics.php'; } ?>
 
 <style>
+.schet-queue-total {
+    margin: 0 0 10px;
+    color: #405568;
+    font-size: 14px;
+}
+.schet-queue-total strong {
+    margin-inline-start: 4px;
+    color: #213648;
+    font-variant-numeric: tabular-nums;
+}
+.schet-queue-more {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 12px 0;
+}
+.schet-queue-more { min-height: 24px; }
+.schet-queue-more [hidden] { display: none; }
 .schet-table-scroll {
     width: 100%;
     max-width: 100%;
@@ -196,6 +366,15 @@ body > .schet-table-scroll {
 }
 .schet-table th {
     font-size: 13px !important;
+}
+#myTable1 .schet-waiting-cell {
+    background: #e8edf2;
+    color: #526170;
+    text-align: center;
+}
+.schet-waiting-cell .icon-clock {
+    font-size: 16px;
+    vertical-align: middle;
 }
 .schet-table th.schet-name-col,
 .schet-table td[style*="width: 30%"] {
@@ -267,8 +446,39 @@ body > .schet-table-scroll {
     width: 64px !important;
     font-size: 13px !important;
 }
-.schet-table .schet-type-col {
-    width: 36px !important;
+.schet-table th.schet-type-col,
+.schet-table td.schet-type-col {
+    width: 54px !important;
+}
+.schet-table td.schet-type-icon-cell {
+    padding-inline: 3px !important;
+    text-align: center;
+}
+.schet-table .schet-type-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    vertical-align: middle;
+}
+.schet-table .schet-type-icons:has(> svg:only-child) {
+    display: flex;
+    justify-content: center;
+}
+.schet-table .schet-type-icons svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+}
+.schet-type-delivery {
+    color: #315d96;
+    --schet-type-icon-fill: #dceaff;
+}
+.schet-type-certificate {
+    color: #29745b;
+    --schet-type-icon-fill: #dff4e9;
+}
+.schet-type-icon-surface {
+    fill: var(--schet-type-icon-fill);
 }
 .schet-table .schet-sum-col {
     width: 36px !important;
@@ -282,16 +492,29 @@ body > .schet-table-scroll {
     width: 46px !important;
     font-size: 13px !important;
 }
-.schet-table .schet-control-date-col {
-    width: 70px !important;
+#myTable1 .schet-product-col {
+    width: clamp(44px, 10vw, 114px) !important;
     font-size: 13px !important;
-    position: relative;
-    overflow: hidden !important;
-    text-overflow: ellipsis;
 }
-.schet-table .schet-product-col {
-    width: 60px !important;
-    font-size: 13px !important;
+.company-invoice-product {
+    container: invoice-product / inline-size;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    text-align: left;
+}
+.company-invoice-product img { flex: none; object-fit: contain; }
+.company-invoice-product > span { min-width: 0; overflow-wrap: anywhere; }
+@container invoice-product (max-width: 74px) {
+    .company-invoice-product img { margin-inline: auto; }
+    .company-invoice-product img + span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 .schet-table .schet-company-col {
     width: 160px !important;
@@ -335,14 +558,37 @@ body > .schet-table-scroll {
     text-overflow: ellipsis;
     vertical-align: middle;
 }
-.schet-table th:nth-last-child(-n+4),
-.schet-table td:nth-last-child(-n+4),
+.schet-table th:nth-last-child(-n+3),
+.schet-table td:nth-last-child(-n+3),
 .schet-table th:first-child,
 .schet-table td:first-child {
     width: 28px !important;
     padding-left: 2px !important;
     padding-right: 2px !important;
     text-align: center;
+}
+#myTable1 .schet-action-cell {
+    padding: 4px 0 !important;
+    text-align: center !important;
+    vertical-align: middle;
+}
+#myTable1 .schet-action-cell > :is(a, .tablesorter-header-inner) {
+    display: flex;
+    width: 24px;
+    height: 24px;
+    margin: 0 auto;
+    align-items: center;
+    justify-content: center;
+}
+#myTable1 .schet-action-cell > a {
+    border-radius: 6px;
+}
+#myTable1 .schet-action-cell > a:hover {
+    background: #e7eef9;
+}
+#myTable1 .schet-action-cell > a:focus-visible {
+    outline: 2px solid #315d96;
+    outline-offset: -2px;
 }
 .schet-table p {
     margin: 1px 0;
@@ -352,31 +598,14 @@ body > .schet-table-scroll {
     padding: 0;
     list-style: none;
 }
-.schet-table .schet-control-date-col ul {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    max-width: 100%;
-    min-width: 0;
-    overflow: hidden;
-}
-.schet-table .schet-control-date-col li {
-    display: block;
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.schet-table .schet-control-date-col img {
-    flex: 0 0 auto;
-    max-width: 14px;
-}
 .schet-table img {
     max-width: 20px;
     height: auto;
 }
 </style>
+<?php if (isset($renewalQueueTotal)) { ?>
+    <p class="schet-queue-total">Всего к продлению <strong><?php echo number_format($renewalQueueTotal, 0, ',', ' '); ?></strong></p>
+<?php } ?>
 <div class="schet-table-scroll">
 <table id="myTable1" class="tablesorter schet-table">
 <thead style="
@@ -393,289 +622,29 @@ body > .schet-table-scroll {
 <th>инн</th>
 <th>кпп</th>
 <th class="schet-name-col">наименование</th>
-<th>продукт</th>
+<th class="schet-product-col">продукт</th>
 <th>тип</th>
 <th>К</th>
 <th>С</th>
 <th>продление</th>
-<th>статус</th>
+<?php if (!isset($renewalQueuePage)) { ?><th>статус</th><?php } ?>
 <th>менеджер</th>
-<th style="
-    width: 6%;
-">контроль бронь</th>
-<th style="
-    width: 6%;
-">дата звонка</th>
-<th><img src="/img/icons8.png"></th>
-<th><img src="/img/qwerty.png"></th>
-<th><img src="/img/tablsc.png"></th>
-<th><img src="/img/ship.png"style="
-    width: 20px;
-"></th>
+<th class="invoice-reminder-column">Напоминание</th>
+<th class="company-invoice-actions-cell sorter-false" aria-label="Действия по счёту" title="Действия по счёту"><span class="company-invoice-actions-icon" aria-hidden="true"></span></th>
+<th class="schet-action-cell sorter-false" title="Карточка счёта Voovi" aria-label="Карточка счёта Voovi"><img src="/css/invoice-card.svg" width="20" height="20" alt=""></th>
+<th class="schet-action-cell sorter-false" title="Счёт поставщика" aria-label="Счёт поставщика"><img src="/css/supplier-invoice.svg" width="20" height="20" alt=""></th>
     
 </tr>
 </thead>
 <tbody  >
-<?if($_GET['ogr']=="0")
-{
-	$uslugiogrn="";
-}
-if($_GET['ogr']!="0")
-{
-	$uslugiogrn="uslugi.id='".$_GET['ogr']."' and";
-}
-
-
+<?
 if($_GET['tip']=="prod")
 {
 if ($_GET['tipi']=="2"){?>
-<?php
-$pendingWhere = company_pending_renewals_sql($_GET['ds'], $_GET['df']);
-$r = mysql_query("SELECT schet.id,schet.idkli,schet.lico,schet.gr,schet.url,schet.ogrn as orgh,schet.ns,schet.rand,schet.kto,schet.datebron,schet.datezvon,schet.nomerschetks,schet.inn,DATE_FORMAT(schet.dataprod,'%m') as date_po,DATE_FORMAT(schet.dataprod,'%Y') as date_poy,DATE_FORMAT(schet.datasert,'%m') as date_se,DATE_FORMAT(schet.datasert,'%Y') as date_sey,DATE_FORMAT(schet.datebron,'%d.%m.%Y') as date_reg,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,schet.dataprod,schet.datasert,users.f_name,users.l_name,users.o_name,schet.prodlenks,schet.prodlens,schet.produkt FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id  WHERE $uslugiogrn $pendingWhere group by schet.rand");
-while($res = mysql_fetch_assoc($r))  : 
-?>
-<tr value="<?php echo $res['id'];?>"class="schetprodlenie">
-<?$h++;?>
-<td><?echo $h;?></td>
-<td style="background:#C1BBBB;"><?echo $res['ns'];?><p><?echo $res['nomerschetks'];?></p></td>
-<td style="background:#C1BBBB;">Ожидаем</td>
-<td style="background:#C1BBBB;">Ожидаем</td>
-<td><?echo $res['inn'];?></td>
-<td><?echo $res['kpp'];?></td>
-<td style="width: 30%;"><?echo $res['ogrn'];?></td>
-<td><?echo $res['name'];?></td>
-<td><?php echo htmlspecialchars(implode(' / ', array_keys(company_pending_parts($res, $_GET['ds'], $_GET['df']))), ENT_QUOTES, 'UTF-8'); ?></td>
-<td><?echo $res['priceks'];?></td>
-<td><?echo $res['price'];?></td>
-<td style="width: 4%;"><?php foreach (company_pending_parts($res, $_GET['ds'], $_GET['df']) as $partDate) { echo '<div>'.htmlspecialchars($partDate, ENT_QUOTES, 'UTF-8').'</div>'; } ?></td>
-<td style="width: 7%;background:#C1BBBB;"><?php echo $res['tipprod'] === 'Сер/Пос' && ($res['prodlens'] === '1' || $res['prodlenks'] === '1') ? 'частично продлено' : 'не продлено'; ?></td>
-<td style="width: 7%;"><?echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';?></td>
-<td>
-<ul class="schetkal"><?if($res['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $res['rand'];?>"id="schetkal<?echo $res['rand'];?>"><?if($res['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($res['datebron']));
-	$monvis=date('m', strtotime($res['datebron']));
-	$yesrvis=date('Y', strtotime($res['datebron']));
-    $dss= $dayvis.".".$monvis.".".$yesrvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $res['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $res['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $res['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $res['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $res['rand'];?>' id="datebr<?echo $res['rand'];?>" type="date"value="<?if($res['datebron']!="0000-00-00"){echo $res['datebron'];}?>"> 
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $res['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-	/*<?if($res['date_reg']!="00.00.0000"){?>
-	document.getElementById('datebr<?echo $res['rand'];?>').valueAsDate='<?echo $res['date_reg'];?>';<?}?>*/
-	<?if($res['date_reg']!="00.00.0000"){?>
-	<?}?>
-    $('#schetkal<?echo $res['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $res['rand'];?>').show();
-    $('.modal-window<?echo $res['rand'];?>').show();
-	$('#kalbr<?echo $res['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $res['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $res['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $res['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $res['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $res['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $res['rand'];?>').hide();
-	  $('#kalbr<?echo $res['rand'];?>').hide();
-    $('.modal-window<?echo $res['rand'];?>').hide();
-	document.getElementById("scales<?echo $res['rand'];?>").checked=false;
-    });
-});
-</script>
-
-<script>
-$(function() {
-  if (window.savoirCompactSchetTables) {
-    window.savoirCompactSchetTables();
-  }
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $res['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $res['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvon"><?if($res['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvon<?echo $res['rand'];?>"><?if($res['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($res['datezvon']));
-	$monvis=date('m', strtotime($res['datezvon']));
-	$yesrvis=date('Y', strtotime($res['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowz<?echo $res['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowz<?echo $res['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalz<?echo $res['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidz<?echo $res['rand'];?>">Перезвонить</label>
-<input class='form-control datez<?echo $res['rand'];?>' id="datez<?echo $res['rand'];?>" type="date"value="<?if($res['datezvon']!="0000-00-00"){echo $res['datezvon'];}?>">
-<textarea class='form-control timez<?echo $res['rand'];?>' id="timez<?echo $res['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalez<?echo $res['rand'];?>" name="scalez" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalez">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvon<?echo $res['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowz<?echo $res['rand'];?>').show();
-    $('.modal-windowz<?echo $res['rand'];?>').show();
-	$('#kalz<?echo $res['rand'];?>').show();
-    });
- 
-    $('.modal-shadowz<?echo $res['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalez<?echo $res['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datez<?echo $res['rand'];?>")[0].value;
-		timezvon=document.getElementById("timez<?echo $res['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&message="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $res['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvon<?echo $res['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowz<?echo $res['rand'];?>').hide();
-	  $('#kalz<?echo $res['rand'];?>').hide();
-    $('.modal-windowz<?echo $res['rand'];?>').hide();
-	document.getElementById("scalez<?echo $res['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML;
-document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td value="<?echo $res['rand'];?>"id="movschet<?echo $res['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $res['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $res['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $res['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $res['rand'];?>"onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $res['idkli'];?>&parent=<?echo $res['produkt'];?>&ogrn=<?echo $res['orgh'];?>&inn=<?echo $res['inn'];?>&kpp=<?echo $res['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $res['ns']?>')">Выставить счет</label>
-                <label class="otkaz" id="otkaz<?echo $res['rand'];?>">Отказать</label>
-                </div>
-            <div id="prich<?echo $res['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 250px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $res['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                <script>
-                    $(function() {
-                        $('#otkazp<?echo $res['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                            document.getElementById('modal-shadowkube').style.display = "block";
-                            document.getElementById('kube').style.display = "block";
-                            var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                            $('.modal-shadowm<?echo $res['rand'];?>').hide();
-                            $('#kalm<?echo $res['rand'];?>').hide();
-                            $('.modal-windowm<?echo $res['rand'];?>').hide();
-                            $('#prich<?echo $res['rand'];?>').hide();
-                            $.ajax({
-                                type: "POST",
-                                url: "otkazschet.php",
-                                data: "tipotkaz=" + n + "&rand=<?echo $res['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=prod&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$res['rand'], $invoiceActionUser); ?>",
-                                success: function (html) {
-                                    $.ajax({
-                                        url: "tablschetosn.php",
-                                        cache: false,
-                                        data: "tip=prod&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&tipi=<?echo $_GET['tipi'];?>&id=<?echo $_GET['id'];?>",
-                                        success: function (html) {
-                                            $("#tablosn").html(html);
-                                            document.getElementById('modal-shadowkube').style.display = "none";
-                                            document.getElementById('kube').style.display = "none";
-                                        }
-                                    });
-                                }
-                            });
-                        });
-                    });
-                </script>
-                <?endwhile?>
-            </div>
-            </div>
-
-        </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $res['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $res['rand'];?>').show();
-                $('.modal-windowm<?echo $res['rand'];?>').show();
-                $('#kalm<?echo $res['rand'];?>').show();
-            });
-            $('#otkaz<?echo $res['rand'];?>').click(function () {
-
-                $('#prich<?echo $res['rand'];?>').show();
-
-            });
-            $('#vist<?echo $res['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $res['rand'];?>').hide();
-                $('#kalm<?echo $res['rand'];?>').hide();
-                $('.modal-windowm<?echo $res['rand'];?>').hide();
-                $('#prich<?echo $res['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $res['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $res['rand'];?>').hide();
-                $('#kalm<?echo $res['rand'];?>').hide();
-                $('.modal-windowm<?echo $res['rand'];?>').hide();
-                $('#prich<?echo $res['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $res['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $res['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $res['ogrn']);?>&kli=<? echo $res['idkli'];?>&lico=<? echo $res['lico'];?>&gr=<? echo $res['gr'];?>&nomerschet=<? echo $res['ns'];?>&produkt=<? echo $res['produkt'];?>&inn=<? echo $res['inn'];?>"><img src="/img/qwerty.png"></a></td>
-  <td value="<?echo $res['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $res['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td value="<?echo $res['rand'];?>"><a target="_blank" href=<?echo $res['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
-</tr>
-<?php endwhile; } ?>
+<?php echo $renewalRows; } ?>
 <?if($_GET['tipi']=="1")
 {?>
-<?php $r = mysql_query("SELECT schet.id,schet.idkli,schet.lico,schet.ogrn as orgh,schet.gr,schet.url,schet.produkt,schet.ns,schet.rand,schet.kto,schet.datebron,schet.datezvon,schet.shetold,DATE_FORMAT(schet.datebron,'%d.%m.%Y') as date_reg,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.nomerschetks,schet.inn,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join schetprodlen on schet.shetold=schetprodlen.schetold left join users on schet.kto=users.users_id where $uslugiogrn schet.del!='1' and schet.tipprod='' and schet.prodlens='0'and schet.prodlenks='0' and schet.cher='0' and (schet.dataprod BETWEEN'".$_GET['ms']."' and '".$_GET['mf']."' or schet.datasert BETWEEN'".$_GET['ms']."' and '".$_GET['mf']."')group by schet.ns");
+<?php $r = mysql_query("SELECT schet.id,schet.idkli,schet.lico,schet.ogrn as orgh,schet.gr,schet.url,schet.produkt,schet.ns,schet.rand,schet.kto,schet.datebron,schet.datezvon,schet.shetold,schet.timezvon,schet.messagez,schet.messageb,schet.nomerschetks,schet.inn,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join schetprodlen on schet.shetold=schetprodlen.schetold left join users on schet.kto=users.users_id where $uslugiogrn schet.del!='1' and schet.shetold='' and schet.tipprod='' and schet.prodlens='0'and schet.prodlenks='0' and schet.cher='0' and (schet.dataprod BETWEEN'".$_GET['ms']."' and '".$_GET['mf']."' or schet.datasert BETWEEN'".$_GET['ms']."' and '".$_GET['mf']."')group by schet.ns");
 while($res = mysql_fetch_assoc($r))  : ?>
 <tr value="<?php echo $res['id'];?>"class="schetprodlenie">
 <?$h++;?>
@@ -687,226 +656,16 @@ while($res = mysql_fetch_assoc($r))  : ?>
 <td><?echo $res['inn'];?></td>
 <td><?echo $res['kpp'];?></td>
 <td style="width: 30%;"><?echo $res['ogrn'];?></td>
-<td><?echo $res['name'];?></td>
+<?php company_invoice_product_cell($res); ?>
 <td><?echo schet_tip_text($res);?></td>
 <td><?echo $res['price'];?></td>
 <td><?echo $res['priceks'];?></td>
 <td style="width: 4%;"> <?echo $res['prodschet'];?></td>
 <td style="width: 5%;">продлено</td>
 <td style="width: 7%;"><?echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';?></td>
-<td>
-<ul class="schetkal"><?if($res['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $res['rand'];?>"id="schetkal<?echo $res['rand'];?>"><?if($res['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($res['datebron']));
-	$monvis=date('m', strtotime($res['datebron']));
-	$yesrvis=date('Y', strtotime($res['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $res['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $res['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $res['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $res['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $res['rand'];?>' id="datebr<?echo $res['rand'];?>" type="date"value="<?if($res['datebron']!="0000-00-00"){echo $res['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $res['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $res['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $res['rand'];?>').show();
-    $('.modal-window<?echo $res['rand'];?>').show();
-	$('#kalbr<?echo $res['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $res['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $res['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $res['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $res['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $res['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $res['rand'];?>').hide();
-	  $('#kalbr<?echo $res['rand'];?>').hide();
-    $('.modal-window<?echo $res['rand'];?>').hide();
-	document.getElementById("scales<?echo $res['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $res['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $res['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvon"><?if($res['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvon<?echo $res['rand'];?>"><?if($res['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($res['datezvon']));
-	$monvis=date('m', strtotime($res['datezvon']));
-	$yesrvis=date('Y', strtotime($res['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowz<?echo $res['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowz<?echo $res['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalz<?echo $res['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidz<?echo $res['rand'];?>">Перезвонить</label>
-<input class='form-control datez<?echo $res['rand'];?>' id="datez<?echo $res['rand'];?>" type="date"value="<?if($res['datezvon']!="0000-00-00"){echo $res['datezvon'];}?>">
-<textarea class='form-control timez<?echo $res['rand'];?>' id="timez<?echo $res['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalez<?echo $res['rand'];?>" name="scalesz" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalez">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvon<?echo $res['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowz<?echo $res['rand'];?>').show();
-    $('.modal-windowz<?echo $res['rand'];?>').show();
-	$('#kalz<?echo $res['rand'];?>').show();
-    });
- 
-    $('.modal-shadowz<?echo $res['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalez<?echo $res['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datez<?echo $res['rand'];?>")[0].value;
-		timezvon=document.getElementById("timez<?echo $res['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&message="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $res['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvon<?echo $res['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowz<?echo $res['rand'];?>').hide();
-	  $('#kalz<?echo $res['rand'];?>').hide();
-    $('.modal-windowz<?echo $res['rand'];?>').hide();
-	document.getElementById("scalez<?echo $res['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML;
-document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $res['rand'];?>"id="movschet<?echo $res['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $res['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $res['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $res['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $res['rand'];?>"onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $res['idkli'];?>&parent=<?echo $res['produkt'];?>&ogrn=<?echo $res['orgh'];?>&inn=<?echo $res['inn'];?>&kpp=<?echo $res['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $res['ns']?>')">Выставить счет</label>
-                <label class="otkaz" id="otkaz<?echo $res['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $res['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 250px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $res['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $res['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $res['rand'];?>').hide();
-                                $('#kalm<?echo $res['rand'];?>').hide();
-                                $('.modal-windowm<?echo $res['rand'];?>').hide();
-                                $('#prich<?echo $res['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $res['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=prod&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$res['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=prod&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&tipi=<?echo $_GET['tipi'];?>&id=<?echo $_GET['id'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $res['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $res['rand'];?>').show();
-                $('.modal-windowm<?echo $res['rand'];?>').show();
-                $('#kalm<?echo $res['rand'];?>').show();
-            });
-            $('#otkaz<?echo $res['rand'];?>').click(function () {
-
-                $('#prich<?echo $res['rand'];?>').show();
-
-            });
-            $('#vist<?echo $res['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $res['rand'];?>').hide();
-                $('#kalm<?echo $res['rand'];?>').hide();
-                $('.modal-windowm<?echo $res['rand'];?>').hide();
-                $('#prich<?echo $res['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $res['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $res['rand'];?>').hide();
-                $('#kalm<?echo $res['rand'];?>').hide();
-                $('.modal-windowm<?echo $res['rand'];?>').hide();
-                $('#prich<?echo $res['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $res['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $res['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $res['ogrn']);?>&kli=<? echo $res['idkli'];?>&lico=<? echo $res['lico'];?>&gr=<? echo $res['gr'];?>&nomerschet=<? echo $res['ns'];?>&produkt=<? echo $res['produkt'];?>&inn=<? echo $res['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $res['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $res['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $res['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($res, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($res, $invoiceActionUser, true); ?>
+<?php company_invoice_link_cells($res); ?>
 <?if( $res['tipprod']=='Сер/Пос')
 {
 	echo'</tr>';
@@ -929,9 +688,7 @@ document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML=dat.split('
 	echo'<td>';
 	echo $res['ogrn'];
 	echo'</td>';
-	echo'<td>';
-	echo $res['name'];
-	echo'</td>';
+	company_invoice_product_cell($res);
 	echo'<td>';
 	echo "Поставка";
 	echo'</td>';
@@ -950,18 +707,9 @@ document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML=dat.split('
 	echo'<td>';
 	echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';
 	echo'</td>';
-	echo'<td>';
-	echo '<input class=form-control secondDate id="datefinish" type="date">';
-	echo'</td>';
-	echo'<td>';
-	echo '<input class=form-control secondDate id="datefinish" type="date">';
-	echo'</td>';
-	echo'<td value="';echo $res['rand'];echo'">';
-	echo'<img src="/img/qwerty.png">';
-	echo'</td>';
-	echo'<td value="';echo $res['rand'];echo'">';
-	echo'<img src="/img/tablsc.png">';
-	echo'</td>';
+	company_invoice_reminder_cell($res, $invoiceActionUser);
+	echo '<td></td>';
+	company_invoice_link_cells($res);
 	echo'</tr>';
 }else{?>
 </tr>
@@ -981,8 +729,8 @@ document.getElementById('schetzvon<?echo $res['rand'];?>').innerHTML=dat.split('
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="schet"){
-if ($_GET['tipi']=="1"){?>
-<?php $rs = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.url,schet.oplachen,schet.idkli,DATE_FORMAT(schet.datasert,'%d.%m.%Y') as sert,DATE_FORMAT(schet.dataprod,'%d.%m.%Y') as prod,schet.gr,schet.ogrn,schet.lico,schet.nomerschetks,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,DATE_FORMAT(schet.datebron,'%d.%m.%Y') as date_reg,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,schet.produkt,users.f_name,users.l_name,users.o_name,kvobop.tip as yes FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.del!='1'AND schet.oplachenks!= '1' and schet.oplachen != '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){?>
+<?php $rs = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.url,schet.oplachen,schet.idkli,DATE_FORMAT(schet.datasert,'%d.%m.%Y') as sert,DATE_FORMAT(schet.dataprod,'%d.%m.%Y') as prod,schet.gr,schet.ogrn,schet.lico,schet.nomerschetks,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.timezvon,schet.messagez,schet.messageb,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,schet.produkt,users.f_name,users.l_name,users.o_name,kvobop.tip as yes FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.del!='1'AND schet.oplachenks!= '1' and schet.oplachen != '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($ress = mysql_fetch_assoc($rs))  : ?>
 <tr value="<?php echo $ress['id'];?> "class="schetdol">
 <?$h++;
@@ -1014,7 +762,7 @@ document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.
 <td><?echo $ress['inn'];?></td>
 <td><?echo $ress['kpp'];?></td>
 <td style="width: 30%;"><?echo $ress['ogrn'];?></td>
-<td><?echo $ress['name'];?></td>
+<?php company_invoice_product_cell($ress); ?>
 <td><?echo schet_tip_text($ress);?></td>
 <td style="background:#C1E5FB;"><?echo $ress['priceks'];?></td>
 <td style="<?echo $color;?>"><?echo $ress['price'];?></td>
@@ -1022,223 +770,16 @@ document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.
         if($userdatas['dataprod']!=""&&$userdatas['datasert']=="") {echo $userdatas['prod'];}if($userdatas['datasert']!=""&&$userdatas['dataprod']=="") {echo $userdatas['sert'];}if($userdatas['dataprod']!=""&&$userdatas['datasert']!=""){if($userdatas['prodlens']=="1"){echo $userdatas['prod'];}if($userdatas['prodlenks']=="1"){?><br><?echo $userdatas['sert'];}}if($userdatas['dataprod']==""&&$userdatas['datasert']==""){echo "Нет продления";}?></td>
 <td style="width: 6%;background:#C1E5FB;">Счет выставлен</td>
 <td style="width: 7%;"><?echo $ress['f_name'].' '.mb_substr($ress['l_name'],0,1,'UTF-8'),'. '.mb_substr($ress['o_name'],0,1,'UTF-8').'.';?></td>
-<td style="width: 8%;"><ul class="schetkal"><?if($ress['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $ress['rand'];?>"id="schetkal<?echo $ress['rand'];?>"><?if($ress['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($ress['datebron']));
-	$monvis=date('m', strtotime($ress['datebron']));
-	$yesrvis=date('Y', strtotime($ress['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-
-</td>
-   <div class="modal-shadow<?echo $ress['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $ress['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $ress['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $ress['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $ress['rand'];?>' id="datebr<?echo $ress['rand'];?>" type="date"value="<?if($ress['datebron']!="0000-00-00"){echo $ress['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $ress['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $ress['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $ress['rand'];?>').show();
-    $('.modal-window<?echo $ress['rand'];?>').show();
-	$('#kalbr<?echo $ress['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $ress['rand'];?>').click(function () {
-        if (sost == "bron") {
-            if (document.getElementById("scales<?echo $ress['rand'];?>").checked == true) {
-                var message = "bronyes";
-            }
-            datebroni = document.getElementsByClassName("datebr<?echo $ress['rand'];?>")[0].value;
-            $.ajax({
-                url: "bron.php",
-                cache: false,
-                data: "tip=bron&message=" + message + "&datebron=" + datebroni + "&rand=<?echo $ress['rand'];?>&users=<?echo $_GET['id'];?>",
-                success: function (msg) {
-                    var s = document.getElementById("schetkal<?echo $ress['rand'];?>");
-                    s.innerHTML = msg;
-                }
-            });
-        }
-      $('.modal-shadow<?echo $ress['rand'];?>').hide();
-	  $('#kalbr<?echo $ress['rand'];?>').hide();
-    $('.modal-window<?echo $ress['rand'];?>').hide();
-	document.getElementById("scales<?echo $ress['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $ress['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $ress['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td style="width: 8%;">
-<ul class="schetzvons"><?if($ress['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $ress['rand'];?>"><?if($ress['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($ress['datezvon']));
-	$monvis=date('m', strtotime($ress['datezvon']));
-	$yesrvis=date('Y', strtotime($ress['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $ress['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $ress['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $ress['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $ress['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $ress['rand'];?>' id="datezs<?echo $ress['rand'];?>" type="date"value="<?if($ress['datezvon']!="0000-00-00"){echo $ress['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $ress['rand'];?>' id="timezs<?echo $ress['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $ress['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $ress['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $ress['rand'];?>').show();
-    $('.modal-windowzs<?echo $ress['rand'];?>').show();
-	$('#kalz<?echo $ress['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $ress['rand'];?>').click(function () {
-		if(sost=="zvon") {
-            if (document.getElementById("scalezs<?echo $ress['rand'];?>").checked == true) {
-                var message = "zvonyes";
-            }
-            datezvon = document.getElementsByClassName("datezs<?echo $ress['rand'];?>")[0].value;
-            timezvon = document.getElementById("timezs<?echo $ress['rand'];?>").value;
-                $.ajax({
-                    url: "bron.php",
-                    cache: false,
-                    data: "tip=zvon&massage=" + message + "&datezvon=" + datezvon + "&timezvon=" + timezvon + "&rand=<?echo $ress['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function (msg) {
-                        var s = document.getElementById("schetzvons<?echo $ress['rand'];?>");
-                        s.innerHTML = msg;
-                    }
-                });
-        }
-      $('.modal-shadowzs<?echo $ress['rand'];?>').hide();
-	  $('#kalzs<?echo $ress['rand'];?>').hide();
-    $('.modal-windowzs<?echo $ress['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $ress['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $ress['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $ress['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $ress['rand'];?>"id="movschet<?echo $ress['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $ress['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $ress['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $ress['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $ress['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $ress['idkli'];?>&parent=<?echo $ress['produkt'];?>&ogrn=<?echo $ress['orgh'];?>&inn=<?echo $ress['inn'];?>&kpp=<?echo $ress['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $ress['ns']?>')">Продлить</label>
-
-                <label class="otkaz" id="otkaz<?echo $ress['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $ress['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 250px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $ress['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $ress['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $ress['rand'];?>').hide();
-                                $('#kalm<?echo $ress['rand'];?>').hide();
-                                $('.modal-windowm<?echo $ress['rand'];?>').hide();
-                                $('#prich<?echo $ress['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $ress['rand'];?>&kto=<? echo $_GET['id'];?>&tip=<?echo $_GET['tip'];?>&tipschet=schet&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$ress['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=schet&ms=<?echo $_GET['ms'];?>&na=<?echo $_GET['na'];?>&mf=<?echo $_GET['mf'];?>&ys=<?echo $_GET['ys'];?>&yf=<?echo $_GET['yf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $ress['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $ress['rand'];?>').show();
-                $('.modal-windowm<?echo $ress['rand'];?>').show();
-                $('#kalm<?echo $ress['rand'];?>').show();
-            });
-            $('#otkaz<?echo $ress['rand'];?>').click(function () {
-
-                $('#prich<?echo $ress['rand'];?>').show();
-
-            });
-            $('#vist<?echo $ress['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $ress['rand'];?>').hide();
-                $('#kalm<?echo $ress['rand'];?>').hide();
-                $('.modal-windowm<?echo $ress['rand'];?>').hide();
-                $('#prich<?echo $ress['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $ress['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $ress['rand'];?>').hide();
-                $('#kalm<?echo $ress['rand'];?>').hide();
-                $('.modal-windowm<?echo $ress['rand'];?>').hide();
-                $('#prich<?echo $ress['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $ress['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $ress['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $ress['ogrn']);?>&kli=<? echo $ress['idkli'];?>&lico=<? echo $ress['lico'];?>&gr=<? echo $ress['gr'];?>&nomerschet=<? echo $ress['ns'];?>&produkt=<? echo $ress['produkt'];?>&inn=<? echo $ress['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $ress['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $ress['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $ress['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($ress, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($ress, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($ress); ?>
 </tr>
 
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {?>
-<?php $rs = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.idkli,schet.gr,schet.ogrn,schet.url,schet.lico,schet.datasert,dataprod,schet.shetold,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,DATE_FORMAT(schet.datebron,'%d.%m.%Y') as date_reg,schet.produkt,DATE_FORMAT(schet.datebron,'%d') as date_regd,DATE_FORMAT(schet.datebron,'%m') as date_regm,DATE_FORMAT(schet.datebron,'%Y') as date_regy,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.del!='1'AND schet.oplachenks!= '1' and schet.oplachen != '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."' group by schet.ns ");
+<?php $rs = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.idkli,schet.gr,schet.ogrn,schet.url,schet.lico,schet.datasert,dataprod,schet.shetold,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.produkt,schet.timezvon,schet.messagez,schet.messageb,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.del!='1'AND schet.oplachenks!= '1' and schet.oplachen != '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."' group by schet.ns ");
 while($ress = mysql_fetch_assoc($rs))  : ?>
 <tr value="<?php echo $ress['id'];?> "class="schetdol">
 <?$h++;
@@ -1270,7 +811,7 @@ document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.
 <td><?echo $ress['inn'];?></td>
 <td><?echo $ress['kpp'];?></td>
 <td style="width: 30%;"><?echo $ress['ogrn'];?></td>
-<td><?echo $ress['name'];?></td>
+<?php company_invoice_product_cell($ress); ?>
 <td><?echo schet_tip_text($ress);?></td>
 <td style="background:#C1E5FB;"><?echo $ress['priceks'];?></td>
 <td style="<?echo $color;?>"><?echo $ress['price'];?></td>
@@ -1285,243 +826,19 @@ document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.
 
     <td style="width: 6%;background:#C1E5FB;">Счет выставлен</td>
 <td style="width: 7%;"><?echo $ress['f_name'].' '.mb_substr($ress['l_name'],0,1,'UTF-8'),'. '.mb_substr($ress['o_name'],0,1,'UTF-8').'.';?></td>
-<td style="width: 8%;">
-<ul class="schetkal"><?if($ress['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $ress['rand'];?>"id="schetkal<?echo $ress['rand'];?>"><?if($ress['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($ress['datebron']));
-	$monvis=date('m', strtotime($ress['datebron']));
-	$yesrvis=date('Y', strtotime($ress['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-
+<?php company_invoice_reminder_cell($ress, $invoiceActionUser); ?>
 </td>
-<div class="modal-shadow<?echo $ress['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $ress['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $ress['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $ress['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $ress['rand'];?>' id="datebr<?echo $ress['rand'];?>" type="date"value="<?if($ress['datebron']!="0000-00-00"){echo $ress['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $ress['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $ress['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $ress['rand'];?>').show();
-    $('.modal-window<?echo $ress['rand'];?>').show();
-	$('#kalbr<?echo $ress['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $ress['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $ress['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $ress['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $ress['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $ress['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $ress['rand'];?>').hide();
-	  $('#kalbr<?echo $ress['rand'];?>').hide();
-    $('.modal-window<?echo $ress['rand'];?>').hide();
-	document.getElementById("scales<?echo $ress['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $ress['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $ress['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td style="width: 8%;">
-<ul class="schetzvons"><?if($ress['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $ress['rand'];?>"><?if($ress['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($ress['datezvon']));
-	$monvis=date('m', strtotime($ress['datezvon']));
-	$yesrvis=date('Y', strtotime($ress['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-
-</td>
-   <div class="modal-shadowzs<?echo $ress['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $ress['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $ress['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $ress['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $ress['rand'];?>' id="datezs<?echo $ress['rand'];?>" type="date"value="<?if($ress['datezvon']!="0000-00-00"){echo $ress['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $ress['rand'];?>' id="timezs<?echo $ress['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $ress['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $ress['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $ress['rand'];?>').show();
-    $('.modal-windowzs<?echo $ress['rand'];?>').show();
-	$('#kalzs<?echo $ress['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $ress['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $ress['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $ress['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $ress['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $ress['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $ress['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $ress['rand'];?>').hide();
-	  $('#kalzs<?echo $ress['rand'];?>').hide();
-    $('.modal-windowzs<?echo $ress['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $ress['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $ress['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $ress['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-</td>
-    <td value="<?echo $ress['rand'];?>"id="movschet<?echo $ress['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $ress['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $ress['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $ress['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $ress['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $ress['idkli'];?>&parent=<?echo $ress['produkt'];?>&ogrn=<?echo $ress['orgh'];?>&inn=<?echo $ress['inn'];?>&kpp=<?echo $ress['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $ress['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $ress['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $ress['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 250px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $ress['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $ress['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $ress['rand'];?>').hide();
-                                $('#kalm<?echo $ress['rand'];?>').hide();
-                                $('.modal-windowm<?echo $ress['rand'];?>').hide();
-                                $('#prich<?echo $ress['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $ress['rand'];?>&tip=<?echo $_GET['tip'];?>&kto=<? echo $_GET['id'];?>&tipschet=schet&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$ress['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=schet&ms=<?echo $_GET['ms'];?>&na=<?echo $_GET['na'];?>&mf=<?echo $_GET['mf'];?>&ys=<?echo $_GET['ys'];?>&yf=<?echo $_GET['yf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $ress['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $ress['rand'];?>').show();
-                $('.modal-windowm<?echo $ress['rand'];?>').show();
-                $('#kalm<?echo $ress['rand'];?>').show();
-            });
-            $('#otkaz<?echo $ress['rand'];?>').click(function () {
-
-                $('#prich<?echo $ress['rand'];?>').show();
-
-            });
-            $('#vist<?echo $ress['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $ress['rand'];?>').hide();
-                $('#kalm<?echo $ress['rand'];?>').hide();
-                $('.modal-windowm<?echo $ress['rand'];?>').hide();
-                $('#prich<?echo $ress['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $ress['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $ress['rand'];?>').hide();
-                $('#kalm<?echo $ress['rand'];?>').hide();
-                $('.modal-windowm<?echo $ress['rand'];?>').hide();
-                $('#prich<?echo $ress['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $ress['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $ress['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $ress['ogrn']);?>&kli=<? echo $ress['idkli'];?>&lico=<? echo $ress['lico'];?>&gr=<? echo $ress['gr'];?>&nomerschet=<? echo $ress['ns'];?>&produkt=<? echo $ress['produkt'];?>&inn=<? echo $ress['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $ress['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $ress['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $ress['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+    <?php company_invoice_action_cell($ress, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($ress); ?>
 </tr>
 
 
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="oplachen"){
-if ($_GET['tipi']=="1"){
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '' or schet.status = '1'or schet.status = '2'or schet.status = '3'or schet.status = '4'or schet.status = '6'or schet.status = '7'or schet.status = '16'or schet.status = '19'or schet.status = '20')";
-	}
-	if($_GET['ogr']=="22")
-	{
-		$status="(schet.status = '' or schet.status = '35'or schet.status = '37'or schet.status = '38'or schet.status = '39'or schet.status = '40'or schet.status = '41'or schet.status = '42'or schet.status = '43')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '' or schet.status = '44'or schet.status = '45'or schet.status = '47'or schet.status = '48'or schet.status = '49')";
-	}?>
-
-<?php $ro = mysql_query("SELECT schet.id,schet.ns,schet.ogrn as orgh,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.idkli,schet.url,schet.gr,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.ogrn,schet.lico,schet.oplachen,schet.nomerschetks,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){
+$status = company_invoice_stage_status_sql('oplachen');?>
+<?php $ro = mysql_query("SELECT schet.id,schet.ns,schet.ogrn as orgh,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.idkli,schet.url,schet.gr,schet.timezvon,schet.messagez,schet.messageb,schet.ogrn,schet.lico,schet.oplachen,schet.nomerschetks,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($reso = mysql_fetch_assoc($ro))  : ?>
 <tr value="<?php echo $reso['id'];?> "class="schetopl">
 <?$h++;
@@ -1541,7 +858,7 @@ else
 <td><?echo $reso['inn'];?></td>
 <td><?echo $reso['kpp'];?></td>
 <td style="width: 30%;"><?echo $reso['ogrn'];?></td>
-<td><?echo $reso['name'];?></td>
+<?php company_invoice_product_cell($reso); ?>
 <td><?echo schet_tip_text($reso);?></td>
 <td style="background:#FFF850;"><?echo $reso['priceks'];?></td>
 <td style="<?echo $color;?>"><?echo $reso['price'];?></td>
@@ -1620,237 +937,16 @@ if ($reso['status']=='49'){
 
 </td>
 <td style="width: 7%;"><?echo $reso['f_name'].' '.mb_substr($reso['l_name'],0,1,'UTF-8'),'. '.mb_substr($reso['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($reso['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $reso['rand'];?>"id="schetkal<?echo $reso['rand'];?>"><?if($reso['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($reso['datebron']));
-	$monvis=date('m', strtotime($reso['datebron']));
-	$yesrvis=date('Y', strtotime($reso['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $reso['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $reso['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $reso['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $reso['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $reso['rand'];?>' id="datebr<?echo $reso['rand'];?>" type="date"value="<?if($reso['datebron']!="0000-00-00"){echo $reso['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $reso['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $reso['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $reso['rand'];?>').show();
-    $('.modal-window<?echo $reso['rand'];?>').show();
-	$('#kalbr<?echo $reso['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $reso['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $reso['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $reso['rand'];?>")[0].value;
-		$.ajax({
-                    url: "bron.php",
-                    cache: false,
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $reso['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){
-					 var s = document.getElementById("schetkal<?echo $reso['rand'];?>");
-				     s.innerHTML = msg;
-                    }
-                });
-	    }
-      $('.modal-shadow<?echo $reso['rand'];?>').hide();
-	  $('#kalbr<?echo $reso['rand'];?>').hide();
-    $('.modal-window<?echo $reso['rand'];?>').hide();
-	document.getElementById("scales<?echo $reso['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $reso['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $reso['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($reso['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $reso['rand'];?>"><?if($reso['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($reso['datezvon']));
-	$monvis=date('m', strtotime($reso['datezvon']));
-	$yesrvis=date('Y', strtotime($reso['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $reso['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $reso['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $reso['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $reso['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $reso['rand'];?>' id="datezs<?echo $reso['rand'];?>" type="date"value="<?if($reso['datezvon']!="0000-00-00"){echo $reso['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $reso['rand'];?>' id="timezs<?echo $reso['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $reso['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $reso['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $reso['rand'];?>').show();
-    $('.modal-windowzs<?echo $reso['rand'];?>').show();
-	$('#kalz<?echo $reso['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $reso['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $reso['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $reso['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $reso['rand'];?>").value;
-		$.ajax({
-                    url: "bron.php",
-                    cache: false,
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $reso['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){
-					 var s = document.getElementById("schetzvons<?echo $reso['rand'];?>");
-				     s.innerHTML = msg;
-                    }
-                });
-	    }
-      $('.modal-shadowzs<?echo $reso['rand'];?>').hide();
-	  $('#kalzs<?echo $reso['rand'];?>').hide();
-    $('.modal-windowzs<?echo $reso['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $reso['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $reso['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $reso['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $reso['rand'];?>"id="movschet<?echo $reso['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $reso['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $reso['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $reso['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $reso['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $reso['idkli'];?>&parent=<?echo $reso['produkt'];?>&ogrn=<?echo $reso['orgh'];?>&inn=<?echo $reso['inn'];?>&kpp=<?echo $reso['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $reso['ns']?>')">Продлить</label>
-
-                <label class="otkaz" id="otkaz<?echo $reso['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $reso['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $reso['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $reso['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $reso['rand'];?>').hide();
-                                $('#kalm<?echo $reso['rand'];?>').hide();
-                                $('.modal-windowm<?echo $reso['rand'];?>').hide();
-                                $('#prich<?echo $reso['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $reso['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=oplachen&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$reso['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=oplachen&ms=<?echo $_GET['ms'];?>&na=<?echo $_GET['na'];?>&mf=<?echo $_GET['mf'];?>&ys=<?echo $_GET['ys'];?>&yf=<?echo $_GET['yf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $reso['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $reso['rand'];?>').show();
-                $('.modal-windowm<?echo $reso['rand'];?>').show();
-                $('#kalm<?echo $reso['rand'];?>').show();
-            });
-            $('#otkaz<?echo $reso['rand'];?>').click(function () {
-
-                $('#prich<?echo $reso['rand'];?>').show();
-
-            });
-            $('#vist<?echo $reso['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $reso['rand'];?>').hide();
-                $('#kalm<?echo $reso['rand'];?>').hide();
-                $('.modal-windowm<?echo $reso['rand'];?>').hide();
-                $('#prich<?echo $reso['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $reso['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $reso['rand'];?>').hide();
-                $('#kalm<?echo $reso['rand'];?>').hide();
-                $('.modal-windowm<?echo $reso['rand'];?>').hide();
-                $('#prich<?echo $reso['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $reso['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $reso['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $reso['ogrn']);?>&kli=<? echo $reso['idkli'];?>&lico=<? echo $reso['lico'];?>&gr=<? echo $reso['gr'];?>&nomerschet=<? echo $reso['ns'];?>&produkt=<? echo $reso['produkt'];?>&inn=<? echo $reso['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $reso['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $reso['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $reso['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($reso, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($reso, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($reso); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '' or schet.status = '1'or schet.status = '2'or schet.status = '3'or schet.status = '4'or schet.status = '6'or schet.status = '7'or schet.status = '16'or schet.status = '19'or schet.status = '20')";
-	}
-	if($_GET['ogr']=="22")
-	{
-		$status="(schet.status = '' or schet.status = '35'or schet.status = '37'or schet.status = '38'or schet.status = '39'or schet.status = '40'or schet.status = '41'or schet.status = '42'or schet.status = '43')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '' or schet.status = '44'or schet.status = '45'or schet.status = '47'or schet.status = '48'or schet.status = '49')";
-	}?>
-<?php $ro = mysql_query("SELECT schet.id,schet.ns,schet.ogrn as orgh,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+$status = company_invoice_stage_status_sql('oplachen');?>
+<?php $ro = mysql_query("SELECT schet.id,schet.ns,schet.ogrn as orgh,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($reso = mysql_fetch_assoc($ro))  : ?>
 <tr value="<?php echo $reso['id'];?> "class="schetopl">
 <?$h++;
@@ -1870,7 +966,7 @@ else
 <td><?echo $reso['inn'];?></td>
 <td><?echo $reso['kpp'];?></td>
 <td style="width: 30%;"><?echo $reso['ogrn'];?></td>
-<td><?echo $reso['name'];?></td>
+<?php company_invoice_product_cell($reso); ?>
 <td><?echo schet_tip_text($reso);?></td>
 <td style="background:#FFF850;"><?echo $reso['priceks'];?></td>
 <td style="<?echo $color;?>"><?echo $reso['price'];?></td>
@@ -1946,224 +1042,15 @@ if ($reso['status']=='49'){
 }
 ?></td>
 <td style="width: 7%;"><?echo $reso['f_name'].' '.mb_substr($reso['l_name'],0,1,'UTF-8'),'. '.mb_substr($reso['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($reso['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $reso['rand'];?>"id="schetkal<?echo $reso['rand'];?>"><?if($reso['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($reso['datebron']));
-	$monvis=date('m', strtotime($reso['datebron']));
-	$yesrvis=date('Y', strtotime($reso['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $reso['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $reso['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $reso['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $reso['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $reso['rand'];?>' id="datebr<?echo $reso['rand'];?>" type="date"value="<?if($reso['datebron']!="0000-00-00"){echo $reso['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $reso['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $reso['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $reso['rand'];?>').show();
-    $('.modal-window<?echo $reso['rand'];?>').show();
-	$('#kalbr<?echo $reso['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $reso['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $reso['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $reso['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $reso['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $reso['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $reso['rand'];?>').hide();
-	  $('#kalbr<?echo $reso['rand'];?>').hide();
-    $('.modal-window<?echo $reso['rand'];?>').hide();
-	document.getElementById("scales<?echo $reso['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $reso['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $reso['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($reso['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $reso['rand'];?>"><?if($reso['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($reso['datezvon']));
-	$monvis=date('m', strtotime($reso['datezvon']));
-	$yesrvis=date('Y', strtotime($reso['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $reso['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $reso['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $reso['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $reso['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $reso['rand'];?>' id="datezs<?echo $reso['rand'];?>" type="date"value="<?if($reso['datezvon']!="0000-00-00"){echo $reso['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $reso['rand'];?>' id="timezs<?echo $reso['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $reso['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $reso['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $reso['rand'];?>').show();
-    $('.modal-windowzs<?echo $reso['rand'];?>').show();
-	$('#kalz<?echo $reso['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $reso['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $reso['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $reso['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $reso['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $reso['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $reso['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $reso['rand'];?>').hide();
-	  $('#kalzs<?echo $reso['rand'];?>').hide();
-    $('.modal-windowzs<?echo $reso['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $reso['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $reso['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $reso['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $reso['rand'];?>"id="movschet<?echo $reso['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $reso['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $reso['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $reso['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $reso['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $reso['idkli'];?>&parent=<?echo $reso['produkt'];?>&ogrn=<?echo $reso['orgh'];?>&inn=<?echo $reso['inn'];?>&kpp=<?echo $reso['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $reso['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $reso['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $reso['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $reso['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $reso['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $reso['rand'];?>').hide();
-                                $('#kalm<?echo $reso['rand'];?>').hide();
-                                $('.modal-windowm<?echo $reso['rand'];?>').hide();
-                                $('#prich<?echo $reso['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $reso['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=oplachen&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$reso['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=oplachen&ms=<?echo $_GET['ms'];?>&na=<?echo $_GET['na'];?>&mf=<?echo $_GET['mf'];?>&ys=<?echo $_GET['ys'];?>&yf=<?echo $_GET['yf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $reso['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $reso['rand'];?>').show();
-                $('.modal-windowm<?echo $reso['rand'];?>').show();
-                $('#kalm<?echo $reso['rand'];?>').show();
-            });
-            $('#otkaz<?echo $reso['rand'];?>').click(function () {
-
-                $('#prich<?echo $reso['rand'];?>').show();
-
-            });
-            $('#vist<?echo $reso['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $reso['rand'];?>').hide();
-                $('#kalm<?echo $reso['rand'];?>').hide();
-                $('.modal-windowm<?echo $reso['rand'];?>').hide();
-                $('#prich<?echo $reso['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $reso['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $reso['rand'];?>').hide();
-                $('#kalm<?echo $reso['rand'];?>').hide();
-                $('.modal-windowm<?echo $reso['rand'];?>').hide();
-                $('#prich<?echo $reso['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $reso['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $reso['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $reso['ogrn']);?>&kli=<? echo $reso['idkli'];?>&lico=<? echo $reso['lico'];?>&gr=<? echo $reso['gr'];?>&nomerschet=<? echo $reso['ns'];?>&produkt=<? echo $reso['produkt'];?>&inn=<? echo $reso['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $reso['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $reso['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $reso['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($reso, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($reso, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($reso); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="postavka"){
-if ($_GET['tipi']=="1"){?>
-<?php $rpos = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.ogrn as orgh,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.status = '5'and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){?>
+<?php $rpos = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.ogrn as orgh,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.status = '5'and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($respos = mysql_fetch_assoc($rpos))  : ?>
 <tr value="<?php echo $respos['id'];?> "class="schetpos">
 <?$h++;
@@ -2174,231 +1061,22 @@ while($respos = mysql_fetch_assoc($rpos))  : ?>
 <td><?echo $respos['inn'];?></td>
 <td><?echo $respos['kpp'];?></td>
 <td style="width: 30%;"><?echo $respos['ogrn'];?></td>
-<td><?echo $respos['name'];?></td>
+<?php company_invoice_product_cell($respos); ?>
 <td><?echo schet_tip_text($respos);?></td>
 <td style="background:#E9C3FB;"><?echo $respos['priceks'];?></td>
 <td style="background:#E9C3FB;"><?echo $respos['price'];?></td>
 <td><?echo $respos['dataprod'];?></td>
 <td style="width: 6%;background:#E9C3FB;">Поставка</td>
 <td style="width: 7%;"><?echo $respos['f_name'].' '.mb_substr($respos['l_name'],0,1,'UTF-8'),'. '.mb_substr($respos['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($respos['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $respos['rand'];?>"id="schetkal<?echo $respos['rand'];?>"><?if($respos['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($respos['datebron']));
-	$monvis=date('m', strtotime($respos['datebron']));
-	$yesrvis=date('Y', strtotime($respos['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $respos['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $respos['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $respos['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $respos['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $respos['rand'];?>' id="datebr<?echo $respos['rand'];?>" type="date"value="<?if($respos['datebron']!="0000-00-00"){echo $respos['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $respos['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $respos['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $respos['rand'];?>').show();
-    $('.modal-window<?echo $respos['rand'];?>').show();
-	$('#kalbr<?echo $respos['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $respos['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $respos['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $respos['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $respos['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $respos['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $respos['rand'];?>').hide();
-	  $('#kalbr<?echo $respos['rand'];?>').hide();
-    $('.modal-window<?echo $respos['rand'];?>').hide();
-	document.getElementById("scales<?echo $respos['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $respos['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $respos['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($respos['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $respos['rand'];?>"><?if($respos['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($respos['datezvon']));
-	$monvis=date('m', strtotime($respos['datezvon']));
-	$yesrvis=date('Y', strtotime($respos['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $respos['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $respos['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $respos['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $respos['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $respos['rand'];?>' id="datezs<?echo $respos['rand'];?>" type="date"value="<?if($respos['datezvon']!="0000-00-00"){echo $respos['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $respos['rand'];?>' id="timezs<?echo $respos['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $respos['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $respos['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $respos['rand'];?>').show();
-    $('.modal-windowzs<?echo $respos['rand'];?>').show();
-	$('#kalz<?echo $respos['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $respos['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $respos['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $respos['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $respos['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $respos['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $respos['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $respos['rand'];?>').hide();
-	  $('#kalzs<?echo $respos['rand'];?>').hide();
-    $('.modal-windowzs<?echo $respos['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $respos['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $respos['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $respos['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $respos['rand'];?>"id="movschet<?echo $respos['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $respos['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $respos['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $respos['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $respos['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $respos['idkli'];?>&parent=<?echo $respos['produkt'];?>&ogrn=<?echo $respos['orgh'];?>&inn=<?echo $respos['inn'];?>&kpp=<?echo $respos['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $respos['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $respos['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $respos['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $respos['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $respos['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $respos['rand'];?>').hide();
-                                $('#kalm<?echo $respos['rand'];?>').hide();
-                                $('.modal-windowm<?echo $respos['rand'];?>').hide();
-                                $('#prich<?echo $respos['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $respos['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=postavka&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$respos['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=postavka&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $respos['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respos['rand'];?>').show();
-                $('.modal-windowm<?echo $respos['rand'];?>').show();
-                $('#kalm<?echo $respos['rand'];?>').show();
-            });
-            $('#otkaz<?echo $respos['rand'];?>').click(function () {
-
-                $('#prich<?echo $respos['rand'];?>').show();
-
-            });
-            $('#vist<?echo $respos['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respos['rand'];?>').hide();
-                $('#kalm<?echo $respos['rand'];?>').hide();
-                $('.modal-windowm<?echo $respos['rand'];?>').hide();
-                $('#prich<?echo $respos['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $respos['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respos['rand'];?>').hide();
-                $('#kalm<?echo $respos['rand'];?>').hide();
-                $('.modal-windowm<?echo $respos['rand'];?>').hide();
-                $('#prich<?echo $respos['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $respos['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $respos['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $respos['ogrn']);?>&kli=<? echo $respos['idkli'];?>&lico=<? echo $respos['lico'];?>&gr=<? echo $respos['gr'];?>&nomerschet=<? echo $respos['ns'];?>&produkt=<? echo $respos['produkt'];?>&inn=<? echo $respos['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $respos['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $respos['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $respos['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($respos, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($respos, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($respos); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {?>
-<?php $rpos = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.ogrn as orgh,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.status = '5'and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+<?php $rpos = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.ogrn as orgh,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.status = '5'and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($respos = mysql_fetch_assoc($rpos))  : ?>
 <tr value="<?php echo $respos['id'];?> "class="schetpos">
 <?$h++;
@@ -2409,244 +1087,24 @@ while($respos = mysql_fetch_assoc($rpos))  : ?>
 <td><?echo $respos['inn'];?></td>
 <td><?echo $respos['kpp'];?></td>
 <td style="width: 30%;"><?echo $respos['ogrn'];?></td>
-<td><?echo $respos['name'];?></td>
+<?php company_invoice_product_cell($respos); ?>
 <td><?echo schet_tip_text($respos);?></td>
 <td style="background:#E9C3FB;"><?echo $respos['priceks'];?></td>
 <td style="background:#E9C3FB;"><?echo $respos['price'];?></td>
 <td><?echo $respos['dataprod'];?></td>
 <td style="width: 6%;background:#E9C3FB;">Поставка</td>
 <td style="width: 7%;"><?echo $respos['f_name'].' '.mb_substr($respos['l_name'],0,1,'UTF-8'),'. '.mb_substr($respos['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($respos['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $respos['rand'];?>"id="schetkal<?echo $respos['rand'];?>"><?if($respos['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($respos['datebron']));
-	$monvis=date('m', strtotime($respos['datebron']));
-	$yesrvis=date('Y', strtotime($respos['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $respos['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $respos['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $respos['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $respos['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $respos['rand'];?>' id="datebr<?echo $respos['rand'];?>" type="date"value="<?if($respos['datebron']!="0000-00-00"){echo $respos['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $respos['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $respos['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $respos['rand'];?>').show();
-    $('.modal-window<?echo $respos['rand'];?>').show();
-	$('#kalbr<?echo $respos['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $respos['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $respos['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $respos['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $respos['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $respos['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $respos['rand'];?>').hide();
-	  $('#kalbr<?echo $respos['rand'];?>').hide();
-    $('.modal-window<?echo $respos['rand'];?>').hide();
-	document.getElementById("scales<?echo $respos['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $respos['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $respos['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($respos['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $respos['rand'];?>"><?if($respos['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($respos['datezvon']));
-	$monvis=date('m', strtotime($respos['datezvon']));
-	$yesrvis=date('Y', strtotime($respos['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $respos['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $respos['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $respos['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $respos['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $respos['rand'];?>' id="datezs<?echo $respos['rand'];?>" type="date"value="<?if($respos['datezvon']!="0000-00-00"){echo $respos['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $respos['rand'];?>' id="timezs<?echo $respos['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $respos['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $respos['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $respos['rand'];?>').show();
-    $('.modal-windowzs<?echo $respos['rand'];?>').show();
-	$('#kalz<?echo $respos['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $respos['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $respos['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $respos['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $respos['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $respos['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $respos['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $respos['rand'];?>').hide();
-	  $('#kalzs<?echo $respos['rand'];?>').hide();
-    $('.modal-windowzs<?echo $respos['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $respos['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $respos['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $respos['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $respos['rand'];?>"id="movschet<?echo $respos['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $respos['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $respos['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $respos['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $respos['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $respos['idkli'];?>&parent=<?echo $respos['produkt'];?>&ogrn=<?echo $respos['orgh'];?>&inn=<?echo $respos['inn'];?>&kpp=<?echo $respos['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $respos['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $respos['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $respos['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $respos['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $respos['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $respos['rand'];?>').hide();
-                                $('#kalm<?echo $respos['rand'];?>').hide();
-                                $('.modal-windowm<?echo $respos['rand'];?>').hide();
-                                $('#prich<?echo $respos['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $respos['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=postavka&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$respos['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=postavka&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $respos['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respos['rand'];?>').show();
-                $('.modal-windowm<?echo $respos['rand'];?>').show();
-                $('#kalm<?echo $respos['rand'];?>').show();
-            });
-            $('#otkaz<?echo $respos['rand'];?>').click(function () {
-
-                $('#prich<?echo $respos['rand'];?>').show();
-
-            });
-            $('#vist<?echo $respos['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respos['rand'];?>').hide();
-                $('#kalm<?echo $respos['rand'];?>').hide();
-                $('.modal-windowm<?echo $respos['rand'];?>').hide();
-                $('#prich<?echo $respos['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $respos['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respos['rand'];?>').hide();
-                $('#kalm<?echo $respos['rand'];?>').hide();
-                $('.modal-windowm<?echo $respos['rand'];?>').hide();
-                $('#prich<?echo $respos['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $respos['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $respos['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $respos['ogrn']);?>&kli=<? echo $respos['idkli'];?>&lico=<? echo $respos['lico'];?>&gr=<? echo $respos['gr'];?>&nomerschet=<? echo $respos['ns'];?>&produkt=<? echo $respos['produkt'];?>&inn=<? echo $respos['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $respos['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $respos['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $respos['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($respos, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($respos, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($respos); ?>
 </tr>
 <?php endwhile; ?>
 <?}
 }?>
 <?if($_GET['tip']=="ystanovka"){
-if ($_GET['tipi']=="1"){
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '17' or schet.status='18' or schet.status='161')";
-	}
-	if($_GET['ogr']=="22")
-	{
-		$status="(schet.status = '36')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '50' or schet.status = '51')";
-	}?>
-<?php $ryv = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.ogrn as orgh,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0'and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){
+$status = company_invoice_stage_status_sql('ystanovka');?>
+<?php $ryv = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.ogrn as orgh,schet.shetold,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0'and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resyv = mysql_fetch_assoc($ryv))  : ?>
 <tr value="<?php echo $resyv['id'];?> "class="schetyv">
 <?$h++;
@@ -2657,7 +1115,7 @@ while($resyv = mysql_fetch_assoc($ryv))  : ?>
 <td><?echo $resyv['inn'];?></td>
 <td><?echo $resyv['kpp'];?></td>
 <td style="width: 30%;"><?echo $resyv['ogrn'];?></td>
-<td><?echo $resyv['name'];?></td>
+<?php company_invoice_product_cell($resyv); ?>
 <td><?echo schet_tip_text($resyv);?></td>
 <td style="background:#FFB366;"><?echo $resyv['priceks'];?></td>
 <td style="background:#FFB366;"><?echo $resyv['price'];?></td>
@@ -2682,236 +1140,16 @@ if ($resyv['status']=='51'){
 }
 ?></td>
 <td style="width: 7%;"><?echo $resyv['f_name'].' '.mb_substr($resyv['l_name'],0,1,'UTF-8'),'. '.mb_substr($resyv['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resyv['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $respos['rand'];?>"id="schetkal<?echo $resyv['rand'];?>"><?if($resyv['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resyv['datebron']));
-	$monvis=date('m', strtotime($resyv['datebron']));
-	$yesrvis=date('Y', strtotime($resyv['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resyv['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resyv['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resyv['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resyv['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resyv['rand'];?>' id="datebr<?echo $resyv['rand'];?>" type="date"value="<?if($resyv['datebron']!="0000-00-00"){echo $resyv['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resyv['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resyv['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resyv['rand'];?>').show();
-    $('.modal-window<?echo $resyv['rand'];?>').show();
-	$('#kalbr<?echo $resyv['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resyv['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resyv['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resyv['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resyv['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resyv['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resyv['rand'];?>').hide();
-	  $('#kalbr<?echo $resyv['rand'];?>').hide();
-    $('.modal-window<?echo $resyv['rand'];?>').hide();
-	document.getElementById("scales<?echo $resyv['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resyv['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resyv['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resyv['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resyv['rand'];?>"><?if($resyv['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resyv['datezvon']));
-	$monvis=date('m', strtotime($resyv['datezvon']));
-	$yesrvis=date('Y', strtotime($resyv['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resyv['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resyv['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resyv['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resyv['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resyv['rand'];?>' id="datezs<?echo $resyv['rand'];?>" type="date"value="<?if($resyv['datezvon']!="0000-00-00"){echo $resyv['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resyv['rand'];?>' id="timezs<?echo $resyv['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resyv['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resyv['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resyv['rand'];?>').show();
-    $('.modal-windowzs<?echo $resyv['rand'];?>').show();
-	$('#kalz<?echo $resyv['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resyv['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resyv['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resyv['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resyv['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resyv['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resyv['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resyv['rand'];?>').hide();
-	  $('#kalzs<?echo $resyv['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resyv['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resyv['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resyv['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resyv['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resyv['rand'];?>"id="movschet<?echo $resyv['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resyv['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resyv['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resyv['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resyv['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resyv['idkli'];?>&parent=<?echo $resyv['produkt'];?>&ogrn=<?echo $resyv['orgh'];?>&inn=<?echo $resyv['inn'];?>&kpp=<?echo $resyv['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resyv['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resyv['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resyv['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resyv['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resyv['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resyv['rand'];?>').hide();
-                                $('#kalm<?echo $resyv['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resyv['rand'];?>').hide();
-                                $('#prich<?echo $resyv['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resyv['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=ystanovka&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resyv['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=ystanovka&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&users=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resyv['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resyv['rand'];?>').show();
-                $('.modal-windowm<?echo $resyv['rand'];?>').show();
-                $('#kalm<?echo $resyv['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resyv['rand'];?>').click(function () {
-
-                $('#prich<?echo $resyv['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resyv['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resyv['rand'];?>').hide();
-                $('#kalm<?echo $resyv['rand'];?>').hide();
-                $('.modal-windowm<?echo $resyv['rand'];?>').hide();
-                $('#prich<?echo $resyv['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resyv['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resyv['rand'];?>').hide();
-                $('#kalm<?echo $resyv['rand'];?>').hide();
-                $('.modal-windowm<?echo $resyv['rand'];?>').hide();
-                $('#prich<?echo $resyv['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resyv['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resyv['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resyv['ogrn']);?>&kli=<? echo $resyv['idkli'];?>&lico=<? echo $resyv['lico'];?>&gr=<? echo $resyv['gr'];?>&nomerschet=<? echo $resyv['ns'];?>&produkt=<? echo $resyv['produkt'];?>&inn=<? echo $resyv['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resyv['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resyv['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resyv['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resyv, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resyv, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resyv); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '17' or schet.status='18' or schet.status='161')";
-	}
-	if($_GET['ogr']=="22")
-	{
-		$status="(schet.status = '36')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '50' or schet.status = '51')";
-	}?>
-<?php $ryv = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+$status = company_invoice_stage_status_sql('ystanovka');?>
+<?php $ryv = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.url,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resyv = mysql_fetch_assoc($ryv))  : ?>
 <tr value="<?php echo $resyv['id'];?> "class="schetyv">
 <?$h++;
@@ -2922,7 +1160,7 @@ while($resyv = mysql_fetch_assoc($ryv))  : ?>
 <td><?echo $resyv['inn'];?></td>
 <td><?echo $resyv['kpp'];?></td>
 <td style="width: 30%;"><?echo $resyv['ogrn'];?></td>
-<td><?echo $resyv['name'];?></td>
+<?php company_invoice_product_cell($resyv); ?>
 <td><?echo schet_tip_text($resyv);?></td>
 <td style="background:#FFB366;"><?echo $resyv['priceks'];?></td>
 <td style="background:#FFB366;"><?echo $resyv['price'];?></td>
@@ -2947,236 +1185,16 @@ if ($resyv['status']=='51'){
 }
 ?></td>
 <td style="width: 7%;"><?echo $resyv['f_name'].' '.mb_substr($resyv['l_name'],0,1,'UTF-8'),'. '.mb_substr($resyv['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resyv['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resyv['rand'];?>"id="schetkal<?echo $resyv['rand'];?>"><?if($resyv['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resyv['datebron']));
-	$monvis=date('m', strtotime($resyv['datebron']));
-	$yesrvis=date('Y', strtotime($resyv['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resyv['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resyv['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resyv['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resyv['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resyv['rand'];?>' id="datebr<?echo $resyv['rand'];?>" type="date"value="<?if($resyv['datebron']!="0000-00-00"){echo $resyv['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resyv['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resyv['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resyv['rand'];?>').show();
-    $('.modal-window<?echo $resyv['rand'];?>').show();
-	$('#kalbr<?echo $resyv['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resyv['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resyv['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resyv['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resyv['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resyv['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resyv['rand'];?>').hide();
-	  $('#kalbr<?echo $resyv['rand'];?>').hide();
-    $('.modal-window<?echo $resyv['rand'];?>').hide();
-	document.getElementById("scales<?echo $resyv['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resyv['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resyv['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resyv['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resyv['rand'];?>"><?if($resyv['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resyv['datezvon']));
-	$monvis=date('m', strtotime($resyv['datezvon']));
-	$yesrvis=date('Y', strtotime($resyv['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resyv['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resyv['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resyv['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resyv['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resyv['rand'];?>' id="datezs<?echo $resyv['rand'];?>" type="date"value="<?if($resyv['datezvon']!="0000-00-00"){echo $resyv['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resyv['rand'];?>' id="timezs<?echo $resyv['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resyv['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resyv['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resyv['rand'];?>').show();
-    $('.modal-windowzs<?echo $resyv['rand'];?>').show();
-	$('#kalz<?echo $resyv['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resyv['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resyv['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resyv['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resyv['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resyv['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resyv['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resyv['rand'];?>').hide();
-	  $('#kalzs<?echo $resyv['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resyv['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resyv['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resyv['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resyv['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resyv['rand'];?>"id="movschet<?echo $resyv['$resyv'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resyv['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resyv['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resyv['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resyv['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resyv['idkli'];?>&parent=<?echo $resyv['produkt'];?>&ogrn=<?echo $resyv['orgh'];?>&inn=<?echo $resyv['inn'];?>&kpp=<?echo $resyv['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resyv['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resyv['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resyv['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resyv['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resyv['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resyv['rand'];?>').hide();
-                                $('#kalm<?echo $resyv['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resyv['rand'];?>').hide();
-                                $('#prich<?echo $resyv['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resyv['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=ystanovka&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resyv['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=ystanovka&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resyv['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resyv['rand'];?>').show();
-                $('.modal-windowm<?echo $resyv['rand'];?>').show();
-                $('#kalm<?echo $resyv['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resyv['rand'];?>').click(function () {
-
-                $('#prich<?echo $resyv['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resyv['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resyv['rand'];?>').hide();
-                $('#kalm<?echo $resyv['rand'];?>').hide();
-                $('.modal-windowm<?echo $resyv['rand'];?>').hide();
-                $('#prich<?echo $resyv['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resyv['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resyv['rand'];?>').hide();
-                $('#kalm<?echo $resyv['rand'];?>').hide();
-                $('.modal-windowm<?echo $resyv['rand'];?>').hide();
-                $('#prich<?echo $resyv['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resyv['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resyv['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resyv['ogrn']);?>&kli=<? echo $resyv['idkli'];?>&lico=<? echo $resyv['lico'];?>&gr=<? echo $resyv['gr'];?>&nomerschet=<? echo $resyv['ns'];?>&produkt=<? echo $resyv['produkt'];?>&inn=<? echo $resyv['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resyv['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resyv['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resyv['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resyv, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resyv, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resyv); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="naatk"){
-if ($_GET['tipi']=="1"){
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '21' or schet.status='65')";
-	}
-	if($_GET['ogr']=="22")
-	{
-		$status="(schet.status = '77')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '52' or schet.status = '53'or schet.status = '60')";
-	}?>
-<?php $rna = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.nomerschetks,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){
+$status = company_invoice_stage_status_sql('naatk');?>
+<?php $rna = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.nomerschetks,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resrna = mysql_fetch_assoc($rna))  : ?>
 <tr value="<?php echo $resrna['id'];?> "class="schetna">
 <?$h++;
@@ -3187,7 +1205,7 @@ while($resrna = mysql_fetch_assoc($rna))  : ?>
 <td><?echo $resrna['inn'];?></td>
 <td><?echo $resrna['kpp'];?></td>
 <td style="width: 30%;"><?echo $resrna['ogrn'];?></td>
-<td><?echo $resrna['name'];?></td>
+<?php company_invoice_product_cell($resrna); ?>
 <td><?echo schet_tip_text($resrna);?></td>
 <td style="background:#85D6D1;"><?echo $resrna['priceks'];?></td>
 <td style="background:#85D6D1;"><?echo $resrna['price'];?></td>
@@ -3213,235 +1231,15 @@ if ($resrna['status']=='60'){
 }
 ?></td>
 <td style="width: 7%;"><?echo $resrna['f_name'].' '.mb_substr($resrna['l_name'],0,1,'UTF-8'),'. '.mb_substr($resrna['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resrna['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resrna['rand'];?>"id="schetkal<?echo $resrna['rand'];?>"><?if($resrna['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resrna['datebron']));
-	$monvis=date('m', strtotime($resrna['datebron']));
-	$yesrvis=date('Y', strtotime($resrna['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resrna['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resrna['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resrna['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resrna['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resrna['rand'];?>' id="datebr<?echo $resrna['rand'];?>" type="date"value="<?if($resrna['datebron']!="0000-00-00"){echo $resrna['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resrna['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resrna['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resrna['rand'];?>').show();
-    $('.modal-window<?echo $resrna['rand'];?>').show();
-	$('#kalbr<?echo $resrna['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resrna['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resrna['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resrna['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resrna['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resrna['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resrna['rand'];?>').hide();
-	  $('#kalbr<?echo $resrna['rand'];?>').hide();
-    $('.modal-window<?echo $resrna['rand'];?>').hide();
-	document.getElementById("scales<?echo $resrna['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resrna['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resrna['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resrna['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resrna['rand'];?>"><?if($resrna['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resrna['datezvon']));
-	$monvis=date('m', strtotime($resrna['datezvon']));
-	$yesrvis=date('Y', strtotime($resrna['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resrna['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resrna['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resrna['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resrna['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resrna['rand'];?>' id="datezs<?echo $resrna['rand'];?>" type="date"value="<?if($resrna['datezvon']!="0000-00-00"){echo $resrna['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resrna['rand'];?>' id="timezs<?echo $resrna['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resrna['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resrna['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resrna['rand'];?>').show();
-    $('.modal-windowzs<?echo $resrna['rand'];?>').show();
-	$('#kalz<?echo $resrna['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resrna['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resrna['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resrna['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resrna['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resrna['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resrna['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resrna['rand'];?>').hide();
-	  $('#kalzs<?echo $resrna['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resrna['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resrna['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resrna['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resrna['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resrna['rand'];?>"id="movschet<?echo $resrna['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resrna['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resrna['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resrna['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resrna['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resrna['idkli'];?>&parent=<?echo $resrna['produkt'];?>&ogrn=<?echo $resrna['orgh'];?>&inn=<?echo $resrna['inn'];?>&kpp=<?echo $resrna['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resrna['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resrna['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resrna['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resrna['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resrna['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resrna['rand'];?>').hide();
-                                $('#kalm<?echo $resrna['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resrna['rand'];?>').hide();
-                                $('#prich<?echo $resrna['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resrna['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=naatk&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resrna['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=naatk&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resrna['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resrna['rand'];?>').show();
-                $('.modal-windowm<?echo $resrna['rand'];?>').show();
-                $('#kalm<?echo $resrna['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resrna['rand'];?>').click(function () {
-
-                $('#prich<?echo $resrna['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resrna['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resrna['rand'];?>').hide();
-                $('#kalm<?echo $resrna['rand'];?>').hide();
-                $('.modal-windowm<?echo $resrna['rand'];?>').hide();
-                $('#prich<?echo $resrna['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resrna['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resrna['rand'];?>').hide();
-                $('#kalm<?echo $resrna['rand'];?>').hide();
-                $('.modal-windowm<?echo $resrna['rand'];?>').hide();
-                $('#prich<?echo $resrna['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resrna['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resrna['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resrna['ogrn']);?>&kli=<? echo $resrna['idkli'];?>&lico=<? echo $resrna['lico'];?>&gr=<? echo $resrna['gr'];?>&nomerschet=<? echo $resrna['ns'];?>&produkt=<? echo $resrna['produkt'];?>&inn=<? echo $resrna['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resrna['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resrna['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resrna['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resrna, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resrna, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resrna); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2"){
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '21' or schet.status='65')";
-	}
-	if($_GET['ogr']=="22")
-	{
-		$status="(schet.status = '77')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '52' or schet.status = '53'or schet.status = '60')";
-	}?>
-<?php $rna = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.oplachen,schet.nomerschetks,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "2"){
+$status = company_invoice_stage_status_sql('naatk');?>
+<?php $rna = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.oplachen,schet.nomerschetks,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resrna = mysql_fetch_assoc($rna))  : ?>
 <tr value="<?php echo $resrna['id'];?> "class="schetna">
 <?$h++;
@@ -3452,7 +1250,7 @@ while($resrna = mysql_fetch_assoc($rna))  : ?>
 <td><?echo $resrna['inn'];?></td>
 <td><?echo $resrna['kpp'];?></td>
 <td style="width: 30%;"><?echo $resrna['ogrn'];?></td>
-<td><?echo $resrna['name'];?></td>
+<?php company_invoice_product_cell($resrna); ?>
 <td><?echo schet_tip_text($resrna);?></td>
 <td style="background:#85D6D1;"><?echo $resrna['priceks'];?></td>
 <td style="background:#85D6D1;"><?echo $resrna['price'];?></td>
@@ -3478,224 +1276,15 @@ if ($resrna['status']=='60'){
 }
 ?></td>
 <td style="width: 7%;"><?echo $resrna['f_name'].' '.mb_substr($resrna['l_name'],0,1,'UTF-8'),'. '.mb_substr($resrna['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resrna['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resrna['rand'];?>"id="schetkal<?echo $resrna['rand'];?>"><?if($resrna['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resrna['datebron']));
-	$monvis=date('m', strtotime($resrna['datebron']));
-	$yesrvis=date('Y', strtotime($resrna['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resrna['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resrna['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resrna['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resrna['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resrna['rand'];?>' id="datebr<?echo $resrna['rand'];?>" type="date"value="<?if($resrna['datebron']!="0000-00-00"){echo $resrna['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resrna['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resrna['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resrna['rand'];?>').show();
-    $('.modal-window<?echo $resrna['rand'];?>').show();
-	$('#kalbr<?echo $resrna['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resrna['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resrna['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resrna['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resrna['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resrna['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resrna['rand'];?>').hide();
-	  $('#kalbr<?echo $resrna['rand'];?>').hide();
-    $('.modal-window<?echo $resrna['rand'];?>').hide();
-	document.getElementById("scales<?echo $resrna['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resrna['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resrna['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resrna['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resrna['rand'];?>"><?if($resrna['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resrna['datezvon']));
-	$monvis=date('m', strtotime($resrna['datezvon']));
-	$yesrvis=date('Y', strtotime($resrna['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resrna['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resrna['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resrna['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resrna['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resrna['rand'];?>' id="datezs<?echo $resrna['rand'];?>" type="date"value="<?if($resrna['datezvon']!="0000-00-00"){echo $resrna['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resrna['rand'];?>' id="timezs<?echo $resrna['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resrna['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resrna['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resrna['rand'];?>').show();
-    $('.modal-windowzs<?echo $resrna['rand'];?>').show();
-	$('#kalz<?echo $resrna['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resrna['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resrna['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resrna['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resrna['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resrna['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resrna['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resrna['rand'];?>').hide();
-	  $('#kalzs<?echo $resrna['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resrna['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resrna['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resrna['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resrna['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resrna['rand'];?>"id="movschet<?echo $resrna['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resrna['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resrna['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resrna['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resrna['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resrna['idkli'];?>&parent=<?echo $resrna['produkt'];?>&ogrn=<?echo $resrna['orgh'];?>&inn=<?echo $resrna['inn'];?>&kpp=<?echo $resrna['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resrna['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resrna['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resrna['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resrna['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resrna['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resrna['rand'];?>').hide();
-                                $('#kalm<?echo $resrna['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resrna['rand'];?>').hide();
-                                $('#prich<?echo $resrna['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resrna['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=naatk&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resrna['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=naatk&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resrna['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resrna['rand'];?>').show();
-                $('.modal-windowm<?echo $resrna['rand'];?>').show();
-                $('#kalm<?echo $resrna['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resrna['rand'];?>').click(function () {
-
-                $('#prich<?echo $resrna['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resrna['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resrna['rand'];?>').hide();
-                $('#kalm<?echo $resrna['rand'];?>').hide();
-                $('.modal-windowm<?echo $resrna['rand'];?>').hide();
-                $('#prich<?echo $resrna['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resrna['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resrna['rand'];?>').hide();
-                $('#kalm<?echo $resrna['rand'];?>').hide();
-                $('.modal-windowm<?echo $resrna['rand'];?>').hide();
-                $('#prich<?echo $resrna['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resrna['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resrna['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resrna['ogrn']);?>&kli=<? echo $resrna['idkli'];?>&lico=<? echo $resrna['lico'];?>&gr=<? echo $resrna['gr'];?>&nomerschet=<? echo $resrna['ns'];?>&produkt=<? echo $resrna['produkt'];?>&inn=<? echo $resrna['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resrna['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resrna['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resrna['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resrna, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resrna, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resrna); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="atk"){
-if ($_GET['tipi']=="1"){?>
-<?php $ratk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.del='0' AND schet.akt = '1' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){?>
+<?php $ratk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.del='0' AND schet.akt = '1' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resatk = mysql_fetch_assoc($ratk))  : ?>
 <tr value="<?php echo $resatk['id'];?> "class="schetatk">
 <?$h++;
@@ -3706,231 +1295,22 @@ while($resatk = mysql_fetch_assoc($ratk))  : ?>
 <td><?echo $resatk['inn'];?></td>
 <td><?echo $resatk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resatk['ogrn'];?></td>
-<td><?echo $resatk['name'];?></td>
+<?php company_invoice_product_cell($resatk); ?>
 <td><?echo schet_tip_text($resatk);?></td>
 <td style="background:#85D6A7;"><?echo $resatk['priceks'];?></td>
 <td style="background:#85D6A7;"><?echo $resatk['price'];?></td>
 <td><?echo $resatk['dataprod'];?></td>
 <td style="width: 6%;background:#85D6A7;">Отгружен</td>
 <td style="width: 7%;"><?echo $resatk['f_name'].' '.mb_substr($resatk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resatk['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resatk['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resatk['rand'];?>"id="schetkal<?echo $resatk['rand'];?>"><?if($resatk['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resatk['datebron']));
-	$monvis=date('m', strtotime($resatk['datebron']));
-	$yesrvis=date('Y', strtotime($resatk['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resatk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resatk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resatk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resatk['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resatk['rand'];?>' id="datebr<?echo $resatk['rand'];?>" type="date"value="<?if($resatk['datebron']!="0000-00-00"){echo $resatk['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resatk['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resatk['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resatk['rand'];?>').show();
-    $('.modal-window<?echo $resatk['rand'];?>').show();
-	$('#kalbr<?echo $resatk['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resatk['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resatk['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resatk['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resatk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resatk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resatk['rand'];?>').hide();
-	  $('#kalbr<?echo $resatk['rand'];?>').hide();
-    $('.modal-window<?echo $resatk['rand'];?>').hide();
-	document.getElementById("scales<?echo $resatk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resatk['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resatk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resatk['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resatk['rand'];?>"><?if($resatk['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resatk['datezvon']));
-	$monvis=date('m', strtotime($resatk['datezvon']));
-	$yesrvis=date('Y', strtotime($resatk['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resatk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resatk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resatk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resatk['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resatk['rand'];?>' id="datezs<?echo $resatk['rand'];?>" type="date"value="<?if($resatk['datezvon']!="0000-00-00"){echo $resatk['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resatk['rand'];?>' id="timezs<?echo $resatk['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resatk['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resatk['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resatk['rand'];?>').show();
-    $('.modal-windowzs<?echo $resatk['rand'];?>').show();
-	$('#kalz<?echo $resatk['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resatk['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resatk['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resatk['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resatk['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resatk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resatk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resatk['rand'];?>').hide();
-	  $('#kalzs<?echo $resatk['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resatk['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resatk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resatk['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resatk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resatk['rand'];?>"id="movschet<?echo $resatk['$resyv'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resatk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resatk['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resatk['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resatk['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resatk['idkli'];?>&parent=<?echo $resatk['produkt'];?>&ogrn=<?echo $resatk['orgh'];?>&inn=<?echo $resatk['inn'];?>&kpp=<?echo $resatk['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resatk['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resatk['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resatk['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resatk['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resatk['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resatk['rand'];?>').hide();
-                                $('#kalm<?echo $resatk['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resatk['rand'];?>').hide();
-                                $('#prich<?echo $resatk['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resatk['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=atk&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resatk['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=atk&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resatk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resatk['rand'];?>').show();
-                $('.modal-windowm<?echo $resatk['rand'];?>').show();
-                $('#kalm<?echo $resatk['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resatk['rand'];?>').click(function () {
-
-                $('#prich<?echo $resatk['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resatk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resatk['rand'];?>').hide();
-                $('#kalm<?echo $resatk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resatk['rand'];?>').hide();
-                $('#prich<?echo $resatk['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resatk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resatk['rand'];?>').hide();
-                $('#kalm<?echo $resatk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resatk['rand'];?>').hide();
-                $('#prich<?echo $resatk['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resatk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resatk['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resatk['ogrn']);?>&kli=<? echo $resatk['idkli'];?>&lico=<? echo $resatk['lico'];?>&gr=<? echo $resatk['gr'];?>&nomerschet=<? echo $resatk['ns'];?>&produkt=<? echo $resatk['produkt'];?>&inn=<? echo $resatk['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resatk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resatk['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resatk['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resatk, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resatk, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resatk); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {?>
-<?php $ratk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.del='0' AND schet.akt = '1'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+<?php $ratk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.del='0' AND schet.akt = '1'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resatk = mysql_fetch_assoc($ratk))  : ?>
 <tr value="<?php echo $resatk['id'];?> "class="schetatk">
 <?$h++;
@@ -3941,231 +1321,22 @@ while($resatk = mysql_fetch_assoc($ratk))  : ?>
 <td><?echo $resatk['inn'];?></td>
 <td><?echo $resatk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resatk['ogrn'];?></td>
-<td><?echo $resatk['name'];?></td>
+<?php company_invoice_product_cell($resatk); ?>
 <td><?echo schet_tip_text($resatk);?></td>
 <td style="background:#85D6A7;"><?echo $resatk['priceks'];?></td>
 <td style="background:#85D6A7;"><?echo $resatk['price'];?></td>
 <td><?echo $resatk['dataprod'];?></td>
 <td style="width: 6%;background:#85D6A7;">Отгружен</td>
 <td style="width: 7%;"><?echo $resatk['f_name'].' '.mb_substr($resatk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resatk['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resatk['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resatk['rand'];?>"id="schetkal<?echo $resatk['rand'];?>"><?if($resatk['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resatk['datebron']));
-	$monvis=date('m', strtotime($resatk['datebron']));
-	$yesrvis=date('Y', strtotime($resatk['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resatk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resatk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resatk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resatk['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resatk['rand'];?>' id="datebr<?echo $resatk['rand'];?>" type="date"value="<?if($resatk['datebron']!="0000-00-00"){echo $resatk['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resatk['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resatk['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resatk['rand'];?>').show();
-    $('.modal-window<?echo $resatk['rand'];?>').show();
-	$('#kalbr<?echo $resatk['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resatk['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resatk['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resatk['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resatk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resatk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resatk['rand'];?>').hide();
-	  $('#kalbr<?echo $resatk['rand'];?>').hide();
-    $('.modal-window<?echo $resatk['rand'];?>').hide();
-	document.getElementById("scales<?echo $resatk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resatk['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resatk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resatk['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resatk['rand'];?>"><?if($resatk['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resatk['datezvon']));
-	$monvis=date('m', strtotime($resatk['datezvon']));
-	$yesrvis=date('Y', strtotime($resatk['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resatk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resatk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resatk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resatk['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resatk['rand'];?>' id="datezs<?echo $resatk['rand'];?>" type="date"value="<?if($resatk['datezvon']!="0000-00-00"){echo $resatk['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resatk['rand'];?>' id="timezs<?echo $resatk['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resatk['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resatk['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resatk['rand'];?>').show();
-    $('.modal-windowzs<?echo $resatk['rand'];?>').show();
-	$('#kalz<?echo $resatk['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resatk['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resatk['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resatk['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resatk['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resatk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resatk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resatk['rand'];?>').hide();
-	  $('#kalzs<?echo $resatk['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resatk['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resatk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resatk['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resatk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resatk['rand'];?>"id="movschet<?echo $resatk['$resyv'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resatk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resatk['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resatk['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resatk['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resatk['idkli'];?>&parent=<?echo $resatk['produkt'];?>&ogrn=<?echo $resatk['orgh'];?>&inn=<?echo $resatk['inn'];?>&kpp=<?echo $resatk['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resatk['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resatk['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resatk['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resatk['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resatk['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resatk['rand'];?>').hide();
-                                $('#kalm<?echo $resatk['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resatk['rand'];?>').hide();
-                                $('#prich<?echo $resatk['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resatk['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=atk&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resatk['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=atk&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resatk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resatk['rand'];?>').show();
-                $('.modal-windowm<?echo $resatk['rand'];?>').show();
-                $('#kalm<?echo $resatk['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resatk['rand'];?>').click(function () {
-
-                $('#prich<?echo $resatk['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resatk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resatk['rand'];?>').hide();
-                $('#kalm<?echo $resatk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resatk['rand'];?>').hide();
-                $('#prich<?echo $resatk['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resatk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resatk['rand'];?>').hide();
-                $('#kalm<?echo $resatk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resatk['rand'];?>').hide();
-                $('#prich<?echo $resatk['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resatk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resatk['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resatk['ogrn']);?>&kli=<? echo $resatk['idkli'];?>&lico=<? echo $resatk['lico'];?>&gr=<? echo $resatk['gr'];?>&nomerschet=<? echo $resatk['ns'];?>&produkt=<? echo $resatk['produkt'];?>&inn=<? echo $resatk['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resatk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resatk['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resatk['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resatk, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resatk, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resatk); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="otk"){
-if ($_GET['tipi']=="1"){?>
-<?php $rotk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status,prichotk.value as avl FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet left join prichotk on schet.prichotk=prichotk.id WHERE  schet.shetold='' and $uslugiogrn schet.del='0' AND schet.otk = '0' AND schet.cher = '1' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){?>
+<?php $rotk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.oplachenks,schet.url,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status,prichotk.value as avl FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet left join prichotk on schet.prichotk=prichotk.id WHERE  schet.shetold='' and $uslugiogrn schet.del='0' AND schet.otk = '0' AND schet.cher = '1' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resotk = mysql_fetch_assoc($rotk))  : ?>
 <tr value="<?php echo $resotk['id'];?> "class="schetotk">
 <?$h++;
@@ -4176,232 +1347,23 @@ while($resotk = mysql_fetch_assoc($rotk))  : ?>
 <td><?echo $resotk['inn'];?></td>
 <td><?echo $resotk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resotk['ogrn'];?></td>
-<td><?echo $resotk['name'];?></td>
+<?php company_invoice_product_cell($resotk); ?>
 <td><?echo schet_tip_text($resotk);?></td>
 <td style="background:#FB9C9C;"><?echo $resotk['priceks'];?></td>
 <td style="background:#FB9C9C;"><?echo round($resotk['price'], 1);?></td>
 <td><?echo $resotk['dataprod'];?></td>
 <td style="width: 6%;background:#FB9C9C;"><?echo $resotk['avl'];?></td>
 <td style="width: 7%;"><?echo $resotk['f_name'].' '.mb_substr($resotk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resotk['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resotk['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resotk['rand'];?>"id="schetkal<?echo $resotk['rand'];?>"><?if($resotk['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resotk['datebron']));
-	$monvis=date('m', strtotime($resotk['datebron']));
-	$yesrvis=date('Y', strtotime($resotk['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resotk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resotk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resotk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resotk['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resotk['rand'];?>' id="datebr<?echo $resotk['rand'];?>" type="date"value="<?if($resotk['datebron']!="0000-00-00"){echo $resotk['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resotk['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resotk['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resotk['rand'];?>').show();
-    $('.modal-window<?echo $resotk['rand'];?>').show();
-	$('#kalbr<?echo $resotk['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resotk['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resotk['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resotk['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resotk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resotk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resotk['rand'];?>').hide();
-	  $('#kalbr<?echo $resotk['rand'];?>').hide();
-    $('.modal-window<?echo $resotk['rand'];?>').hide();
-	document.getElementById("scales<?echo $resotk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resotk['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resotk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resotk['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resotk['rand'];?>"><?if($resotk['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resotk['datezvon']));
-	$monvis=date('m', strtotime($resotk['datezvon']));
-	$yesrvis=date('Y', strtotime($resotk['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resotk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resotk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resotk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resotk['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resotk['rand'];?>' id="datezs<?echo $resotk['rand'];?>" type="date"value="<?if($resotk['datezvon']!="0000-00-00"){echo $resotk['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resotk['rand'];?>' id="timezs<?echo $resotk['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resotk['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resotk['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resotk['rand'];?>').show();
-    $('.modal-windowzs<?echo $resotk['rand'];?>').show();
-	$('#kalz<?echo $resotk['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resotk['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resotk['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resotk['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resotk['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resotk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resotk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resotk['rand'];?>').hide();
-	  $('#kalzs<?echo $resotk['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resotk['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resotk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resotk['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resotk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resotk['rand'];?>"id="movschet<?echo $resotk['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resotk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resotk['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resotk['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resotk['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resotk['idkli'];?>&parent=<?echo $resotk['produkt'];?>&ogrn=<?echo $resotk['orgh'];?>&inn=<?echo $resotk['inn'];?>&kpp=<?echo $resotk['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resotk['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resotk['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resotk['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resotk['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resotk['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resotk['rand'];?>').hide();
-                                $('#kalm<?echo $resotk['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resotk['rand'];?>').hide();
-                                $('#prich<?echo $resotk['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resotk['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=otk&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resotk['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=otk&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resotk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resotk['rand'];?>').show();
-                $('.modal-windowm<?echo $resotk['rand'];?>').show();
-                $('#kalm<?echo $resotk['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resotk['rand'];?>').click(function () {
-
-                $('#prich<?echo $resotk['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resotk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resotk['rand'];?>').hide();
-                $('#kalm<?echo $resotk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resotk['rand'];?>').hide();
-                $('#prich<?echo $resotk['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resotk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resotk['rand'];?>').hide();
-                $('#kalm<?echo $resotk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resotk['rand'];?>').hide();
-                $('#prich<?echo $resotk['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resotk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resotk['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resatk['ogrn']);?>&kli=<? echo $resotk['idkli'];?>&lico=<? echo $resotk['lico'];?>&gr=<? echo $resotk['gr'];?>&nomerschet=<? echo $resotk['ns'];?>&produkt=<? echo $resotk['produkt'];?>&inn=<? echo $resotk['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resotk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resotk['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resotk['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resotk, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resotk, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resotk); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {?>
 
-<?php $rotk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.ogrn as orgh,schet.url,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status,prichotk.value as avl FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet left join prichotk on schet.prichotk=prichotk.id WHERE  schet.shetold!='' and $uslugiogrn schet.del='0'  AND schet.otk = '0' AND schet.cher = '1' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+<?php $rotk = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.ogrn as orgh,schet.url,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status,prichotk.value as avl FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet left join prichotk on schet.prichotk=prichotk.id WHERE  schet.shetold!='' and $uslugiogrn schet.del='0'  AND schet.otk = '0' AND schet.cher = '1' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resotk = mysql_fetch_assoc($rotk))  : ?>
 <tr value="<?php echo $resotk['id'];?> "class="schetotk">
 <?$h++;
@@ -4412,231 +1374,22 @@ while($resotk = mysql_fetch_assoc($rotk))  : ?>
 <td><?echo $resotk['inn'];?></td>
 <td><?echo $resotk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resotk['ogrn'];?></td>
-<td><?echo $resotk['name'];?></td>
+<?php company_invoice_product_cell($resotk); ?>
 <td><?echo schet_tip_text($resotk);?></td>
 <td style="background:#FB9C9C;"><?echo $resotk['priceks'];?></td>
 <td style="background:#FB9C9C;"><?echo round($resotk['price'], 1);?></td>
 <td><?echo $resotk['dataprod'];?></td>
 <td style="width: 13%;background:#FB9C9C;"><?echo $resotk['avl'];?></td>
 <td style="width: 7%;"><?echo $resotk['f_name'].' '.mb_substr($resotk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resotk['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resotk['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resotk['rand'];?>"id="schetkal<?echo $resotk['rand'];?>"><?if($resotk['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resotk['datebron']));
-	$monvis=date('m', strtotime($resotk['datebron']));
-	$yesrvis=date('Y', strtotime($resotk['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resotk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resotk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resotk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resotk['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resotk['rand'];?>' id="datebr<?echo $resotk['rand'];?>" type="date"value="<?if($resotk['datebron']!="0000-00-00"){echo $resotk['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resotk['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resotk['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resotk['rand'];?>').show();
-    $('.modal-window<?echo $resotk['rand'];?>').show();
-	$('#kalbr<?echo $resotk['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resotk['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resotk['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resotk['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resotk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resotk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resotk['rand'];?>').hide();
-	  $('#kalbr<?echo $resotk['rand'];?>').hide();
-    $('.modal-window<?echo $resotk['rand'];?>').hide();
-	document.getElementById("scales<?echo $resotk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resotk['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resotk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resotk['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resotk['rand'];?>"><?if($resotk['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resotk['datezvon']));
-	$monvis=date('m', strtotime($resotk['datezvon']));
-	$yesrvis=date('Y', strtotime($resotk['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resotk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resotk['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resotk['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resotk['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resotk['rand'];?>' id="datezs<?echo $resotk['rand'];?>" type="date"value="<?if($resotk['datezvon']!="0000-00-00"){echo $resotk['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resotk['rand'];?>' id="timezs<?echo $resotk['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resotk['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resotk['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resotk['rand'];?>').show();
-    $('.modal-windowzs<?echo $resotk['rand'];?>').show();
-	$('#kalz<?echo $resotk['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resotk['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resotk['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resotk['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resotk['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resotk['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resotk['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resotk['rand'];?>').hide();
-	  $('#kalzs<?echo $resotk['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resotk['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resotk['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resotk['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resotk['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resotk['rand'];?>"id="movschet<?echo $resotk['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resotk['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resotk['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resotk['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resotk['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resotk['idkli'];?>&parent=<?echo $resotk['produkt'];?>&ogrn=<?echo $resotk['orgh'];?>&inn=<?echo $resotk['inn'];?>&kpp=<?echo $resotk['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resotk['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resotk['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resotk['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resotk['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resotk['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resotk['rand'];?>').hide();
-                                $('#kalm<?echo $resotk['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resotk['rand'];?>').hide();
-                                $('#prich<?echo $resotk['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resotk['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=otk&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resotk['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=otk&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resotk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resotk['rand'];?>').show();
-                $('.modal-windowm<?echo $resotk['rand'];?>').show();
-                $('#kalm<?echo $resotk['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resotk['rand'];?>').click(function () {
-
-                $('#prich<?echo $resotk['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resotk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resotk['rand'];?>').hide();
-                $('#kalm<?echo $resotk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resotk['rand'];?>').hide();
-                $('#prich<?echo $resotk['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resotk['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resotk['rand'];?>').hide();
-                $('#kalm<?echo $resotk['rand'];?>').hide();
-                $('.modal-windowm<?echo $resotk['rand'];?>').hide();
-                $('#prich<?echo $resotk['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resotk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resotk['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resotk['ogrn']);?>&kli=<? echo $resotk['idkli'];?>&lico=<? echo $resotk['lico'];?>&gr=<? echo $resotk['gr'];?>&nomerschet=<? echo $resotk['ns'];?>&produkt=<? echo $resotk['produkt'];?>&inn=<? echo $resotk['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resotk['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resotk['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resotk['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resotk, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resotk, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resotk); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="cher"){
-if ($_GET['tipi']=="1"){?>
-<?php $rcher = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.ogrn as orgh,schet.url,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.del='0' AND schet.otk = '1' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){?>
+<?php $rcher = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.oplachenks,schet.ogrn as orgh,schet.url,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn schet.del='0' AND schet.otk = '1' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($rescher = mysql_fetch_assoc($rcher))  : ?>
 <tr value="<?php echo $rescher['id'];?> "class="schetcher">
 <?$h++;
@@ -4647,232 +1400,23 @@ while($rescher = mysql_fetch_assoc($rcher))  : ?>
 <td><?echo $rescher['inn'];?></td>
 <td><?echo $rescher['kpp'];?></td>
 <td style="width: 30%;"><?echo $rescher['ogrn'];?></td>
-<td><?echo $rescher['name'];?></td>
+<?php company_invoice_product_cell($rescher); ?>
 <td><?echo schet_tip_text($rescher);?></td>
 <td style="background:#BC9B79;"><?echo $rescher['priceks'];?></td>
 <td style="background:#BC9B79;"><?echo $rescher['price'];?></td>
 <td><?echo $rescher['dataprod'];?></td>
 <td style="width: 6%;background:#BC9B79;">Черновик</td>
 <td style="width: 7%;"><?echo $rescher['f_name'].' '.mb_substr($rescher['l_name'],0,1,'UTF-8'),'. '.mb_substr($rescher['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($rescher['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $rescher['rand'];?>"id="schetkal<?echo $rescher['rand'];?>"><?if($rescher['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($rescher['datebron']));
-	$monvis=date('m', strtotime($rescher['datebron']));
-	$yesrvis=date('Y', strtotime($rescher['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $rescher['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $rescher['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $rescher['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $rescher['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $rescher['rand'];?>' id="datebr<?echo $rescher['rand'];?>" type="date"value="<?if($rescher['datebron']!="0000-00-00"){echo $rescher['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $rescher['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $rescher['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $rescher['rand'];?>').show();
-    $('.modal-window<?echo $rescher['rand'];?>').show();
-	$('#kalbr<?echo $rescher['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $rescher['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $rescher['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $rescher['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $rescher['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $rescher['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $rescher['rand'];?>').hide();
-	  $('#kalbr<?echo $rescher['rand'];?>').hide();
-    $('.modal-window<?echo $rescher['rand'];?>').hide();
-	document.getElementById("scales<?echo $rescher['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $rescher['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $rescher['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($rescher['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $rescher['rand'];?>"><?if($rescher['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($rescher['datezvon']));
-	$monvis=date('m', strtotime($rescher['datezvon']));
-	$yesrvis=date('Y', strtotime($rescher['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $rescher['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $rescher['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $rescher['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $rescher['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $rescher['rand'];?>' id="datezs<?echo $rescher['rand'];?>" type="date"value="<?if($rescher['datezvon']!="0000-00-00"){echo $rescher['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $rescher['rand'];?>' id="timezs<?echo $rescher['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $rescher['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $rescher['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $rescher['rand'];?>').show();
-    $('.modal-windowzs<?echo $rescher['rand'];?>').show();
-	$('#kalz<?echo $rescher['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $rescher['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $rescher['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $rescher['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $rescher['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $rescher['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $rescher['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $rescher['rand'];?>').hide();
-	  $('#kalzs<?echo $rescher['rand'];?>').hide();
-    $('.modal-windowzs<?echo $rescher['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $rescher['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $rescher['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $rescher['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $rescher['rand'];?>"id="movschet<?echo $rescher['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $rescher['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $rescher['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $rescher['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $rescher['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $rescher['idkli'];?>&parent=<?echo $rescher['produkt'];?>&ogrn=<?echo $rescher['orgh'];?>&inn=<?echo $rescher['inn'];?>&kpp=<?echo $rescher['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $rescher['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $rescher['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $rescher['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $rescher['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $rescher['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $rescher['rand'];?>').hide();
-                                $('#kalm<?echo $rescher['rand'];?>').hide();
-                                $('.modal-windowm<?echo $rescher['rand'];?>').hide();
-                                $('#prich<?echo $rescher['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $rescher['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=cher&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$rescher['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=cher&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $rescher['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $rescher['rand'];?>').show();
-                $('.modal-windowm<?echo $rescher['rand'];?>').show();
-                $('#kalm<?echo $rescher['rand'];?>').show();
-            });
-            $('#otkaz<?echo $rescher['rand'];?>').click(function () {
-
-                $('#prich<?echo $rescher['rand'];?>').show();
-
-            });
-            $('#vist<?echo $rescher['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $rescher['rand'];?>').hide();
-                $('#kalm<?echo $rescher['rand'];?>').hide();
-                $('.modal-windowm<?echo $rescher['rand'];?>').hide();
-                $('#prich<?echo $rescher['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $rescher['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $rescher['rand'];?>').hide();
-                $('#kalm<?echo $rescher['rand'];?>').hide();
-                $('.modal-windowm<?echo $rescher['rand'];?>').hide();
-                $('#prich<?echo $rescher['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $rescher['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $rescher['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $rescher['ogrn']);?>&kli=<? echo $rescher['idkli'];?>&lico=<? echo $rescher['lico'];?>&gr=<? echo $rescher['gr'];?>&nomerschet=<? echo $rescher['ns'];?>&produkt=<? echo $rescher['produkt'];?>&inn=<? echo $rescher['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $rescher['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $rescher['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $rescher['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($rescher, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($rescher, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($rescher); ?>
 </tr>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {?>
-<?php $rcher = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.del='0'   AND schet.otk = '1' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+<?php $rcher = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn schet.del='0'   AND schet.otk = '1' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($rescher = mysql_fetch_assoc($rcher))  : ?>
 <tr value="<?php echo $rescher['id'];?> "class="schetcher">
 <?$h++;
@@ -4883,240 +1427,24 @@ while($rescher = mysql_fetch_assoc($rcher))  : ?>
 <td><?echo $rescher['inn'];?></td>
 <td><?echo $rescher['kpp'];?></td>
 <td style="width: 30%;"><?echo $rescher['ogrn'];?></td>
-<td><?echo $rescher['name'];?></td>
+<?php company_invoice_product_cell($rescher); ?>
 <td><?echo schet_tip_text($rescher);?></td>
 <td style="background:#BC9B79;"><?echo $rescher['priceks'];?></td>
 <td style="background:#BC9B79;"><?echo $rescher['price'];?></td>
 <td><?echo $rescher['dataprod'];?></td>
 <td style="width: 6%;background:#BC9B79;">Черновик</td>
 <td style="width: 7%;"><?echo $rescher['f_name'].' '.mb_substr($rescher['l_name'],0,1,'UTF-8'),'. '.mb_substr($rescher['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($rescher['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $rescher['rand'];?>"id="schetkal<?echo $rescher['rand'];?>"><?if($rescher['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($rescher['datebron']));
-	$monvis=date('m', strtotime($rescher['datebron']));
-	$yesrvis=date('Y', strtotime($rescher['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $rescher['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $rescher['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $rescher['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $rescher['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $rescher['rand'];?>' id="datebr<?echo $rescher['rand'];?>" type="date"value="<?if($rescher['datebron']!="0000-00-00"){echo $rescher['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $rescher['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $rescher['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $rescher['rand'];?>').show();
-    $('.modal-window<?echo $rescher['rand'];?>').show();
-	$('#kalbr<?echo $rescher['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $rescher['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $rescher['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $rescher['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $rescher['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $rescher['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $rescher['rand'];?>').hide();
-	  $('#kalbr<?echo $rescher['rand'];?>').hide();
-    $('.modal-window<?echo $rescher['rand'];?>').hide();
-	document.getElementById("scales<?echo $rescher['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $rescher['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $rescher['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($rescher['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $rescher['rand'];?>"><?if($rescher['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($rescher['datezvon']));
-	$monvis=date('m', strtotime($rescher['datezvon']));
-	$yesrvis=date('Y', strtotime($rescher['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $rescher['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $rescher['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $rescher['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $rescher['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $rescher['rand'];?>' id="datezs<?echo $rescher['rand'];?>" type="date"value="<?if($rescher['datezvon']!="0000-00-00"){echo $rescher['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $rescher['rand'];?>' id="timezs<?echo $rescher['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $rescher['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $rescher['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $rescher['rand'];?>').show();
-    $('.modal-windowzs<?echo $rescher['rand'];?>').show();
-	$('#kalz<?echo $rescher['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $rescher['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $rescher['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $rescher['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $rescher['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $rescher['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $rescher['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $rescher['rand'];?>').hide();
-	  $('#kalzs<?echo $rescher['rand'];?>').hide();
-    $('.modal-windowzs<?echo $rescher['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $rescher['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $rescher['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $rescher['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $rescher['rand'];?>"id="movschet<?echo $rescher['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $rescher['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $rescher['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $rescher['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $rescher['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $rescher['idkli'];?>&parent=<?echo $rescher['produkt'];?>&ogrn=<?echo $rescher['orgh'];?>&inn=<?echo $rescher['inn'];?>&kpp=<?echo $rescher['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $rescher['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $rescher['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $rescher['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $rescher['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $rescher['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $rescher['rand'];?>').hide();
-                                $('#kalm<?echo $rescher['rand'];?>').hide();
-                                $('.modal-windowm<?echo $rescher['rand'];?>').hide();
-                                $('#prich<?echo $rescher['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $rescher['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=cher&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$rescher['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=cher&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $rescher['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $rescher['rand'];?>').show();
-                $('.modal-windowm<?echo $rescher['rand'];?>').show();
-                $('#kalm<?echo $rescher['rand'];?>').show();
-            });
-            $('#otkaz<?echo $rescher['rand'];?>').click(function () {
-
-                $('#prich<?echo $rescher['rand'];?>').show();
-
-            });
-            $('#vist<?echo $rescher['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $rescher['rand'];?>').hide();
-                $('#kalm<?echo $rescher['rand'];?>').hide();
-                $('.modal-windowm<?echo $rescher['rand'];?>').hide();
-                $('#prich<?echo $rescher['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $rescher['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $rescher['rand'];?>').hide();
-                $('#kalm<?echo $rescher['rand'];?>').hide();
-                $('.modal-windowm<?echo $rescher['rand'];?>').hide();
-                $('#prich<?echo $rescher['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $rescher['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $rescher['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $rescher['ogrn']);?>&kli=<? echo $rescher['idkli'];?>&lico=<? echo $rescher['lico'];?>&gr=<? echo $rescher['gr'];?>&nomerschet=<? echo $rescher['ns'];?>&produkt=<? echo $rescher['produkt'];?>&inn=<? echo $rescher['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $rescher['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $rescher['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $rescher['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($rescher, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($rescher, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($rescher); ?>
 </tr>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="vozvrat"){
-if ($_GET['tipi']=="1"){
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '23')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '12356')";
-	}?>
-<?php $rvoz = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){
+$status = company_invoice_stage_status_sql('vozvrat');?>
+<?php $rvoz = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 <tr value="<?php echo $resvoz['id'];?> "class="schetvoz">
 <?$h++;
@@ -5127,239 +1455,23 @@ while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 <td><?echo $resvoz['inn'];?></td>
 <td><?echo $resvoz['kpp'];?></td>
 <td style="width: 30%;"><?echo $resvoz['ogrn'];?></td>
-<td><?echo $resvoz['name'];?></td>
+<?php company_invoice_product_cell($resvoz); ?>
 <td><?echo schet_tip_text($resvoz);?></td>
 <td style="background:#E45A51;"><?echo $resvoz['priceks'];?></td>
 <td style="background:#E45A51;"><?echo $resvoz['price'];?></td>
 <td><?echo $resvoz['dataprod'];?></td>
 <td style="width: 6%;background:#E45A51;">Возврат</td>
 <td style="width: 7%;"><?echo $resvoz['f_name'].' '.mb_substr($resvoz['l_name'],0,1,'UTF-8'),'. '.mb_substr($resvoz['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resvoz['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resvoz['rand'];?>"id="schetkal<?echo $resvoz['rand'];?>"><?if($resvoz['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resvoz['datebron']));
-	$monvis=date('m', strtotime($resvoz['datebron']));
-	$yesrvis=date('Y', strtotime($resvoz['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resvoz['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resvoz['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resvoz['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resvoz['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resvoz['rand'];?>' id="datebr<?echo $resvoz['rand'];?>" type="date"value="<?if($resvoz['datebron']!="0000-00-00"){echo $resvoz['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resvoz['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resvoz['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resvoz['rand'];?>').show();
-    $('.modal-window<?echo $resvoz['rand'];?>').show();
-	$('#kalbr<?echo $resvoz['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resvoz['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resvoz['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resvoz['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resvoz['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resvoz['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resvoz['rand'];?>').hide();
-	  $('#kalbr<?echo $resvoz['rand'];?>').hide();
-    $('.modal-window<?echo $resvoz['rand'];?>').hide();
-	document.getElementById("scales<?echo $resvoz['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resvoz['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resvoz['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resvoz['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resvoz['rand'];?>"><?if($resvoz['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resvoz['datezvon']));
-	$monvis=date('m', strtotime($resvoz['datezvon']));
-	$yesrvis=date('Y', strtotime($resvoz['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resvoz['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resvoz['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resvoz['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resvoz['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resvoz['rand'];?>' id="datezs<?echo $resvoz['rand'];?>" type="date"value="<?if($resvoz['datezvon']!="0000-00-00"){echo $resvoz['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resvoz['rand'];?>' id="timezs<?echo $resvoz['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resvoz['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resvoz['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resvoz['rand'];?>').show();
-    $('.modal-windowzs<?echo $resvoz['rand'];?>').show();
-	$('#kalz<?echo $resvoz['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resvoz['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resvoz['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resvoz['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resvoz['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resvoz['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resvoz['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resvoz['rand'];?>').hide();
-	  $('#kalzs<?echo $resvoz['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resvoz['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resvoz['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resvoz['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resvoz['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resvoz['rand'];?>"id="movschet<?echo $resvoz['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resvoz['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resvoz['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resvoz['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resvoz['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resvoz['idkli'];?>&parent=<?echo $resvoz['produkt'];?>&ogrn=<?echo $resvoz['orgh'];?>&inn=<?echo $resvoz['inn'];?>&kpp=<?echo $resvoz['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resvoz['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resvoz['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resvoz['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resvoz['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resvoz['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resvoz['rand'];?>').hide();
-                                $('#kalm<?echo $resvoz['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resvoz['rand'];?>').hide();
-                                $('#prich<?echo $resvoz['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resvoz['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=vozvrat&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resvoz['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=vozvrat&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resvoz['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resvoz['rand'];?>').show();
-                $('.modal-windowm<?echo $resvoz['rand'];?>').show();
-                $('#kalm<?echo $resvoz['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resvoz['rand'];?>').click(function () {
-
-                $('#prich<?echo $resvoz['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resvoz['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resvoz['rand'];?>').hide();
-                $('#kalm<?echo $resvoz['rand'];?>').hide();
-                $('.modal-windowm<?echo $resvoz['rand'];?>').hide();
-                $('#prich<?echo $resvoz['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resvoz['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resvoz['rand'];?>').hide();
-                $('#kalm<?echo $resvoz['rand'];?>').hide();
-                $('.modal-windowm<?echo $resvoz['rand'];?>').hide();
-                $('#prich<?echo $resvoz['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resvoz['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resvoz['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resvoz['ogrn']);?>&kli=<? echo $resvoz['idkli'];?>&lico=<? echo $resvoz['lico'];?>&gr=<? echo $resvoz['gr'];?>&nomerschet=<? echo $resvoz['ns'];?>&produkt=<? echo $resvoz['produkt'];?>&inn=<? echo $resvoz['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resvoz['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resvoz['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resvoz['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resvoz, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resvoz, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resvoz); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '23')";
-	}
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '12356')";
-	}?>
-<?php $rvoz = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+$status = company_invoice_stage_status_sql('vozvrat');?>
+<?php $rvoz = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 <tr value="<?php echo $resvoz['id'];?> "class="schetvoz">
 <?$h++;
@@ -5370,240 +1482,23 @@ while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 <td><?echo $resvoz['inn'];?></td>
 <td><?echo $resvoz['kpp'];?></td>
 <td style="width: 30%;"><?echo $resvoz['ogrn'];?></td>
-<td><?echo $resvoz['name'];?></td>
+<?php company_invoice_product_cell($resvoz); ?>
 <td><?echo schet_tip_text($resvoz);?></td>
 <td style="background:#E45A51;"><?echo $resvoz['priceks'];?></td>
 <td style="background:#E45A51;"><?echo $resvoz['price'];?></td>
 <td><?echo $resvoz['dataprod'];?></td>
 <td style="width: 6%;background:#E45A51;">Возврат</td>
 <td style="width: 7%;"><?echo $resvoz['f_name'].' '.mb_substr($resvoz['l_name'],0,1,'UTF-8'),'. '.mb_substr($resvoz['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($resvoz['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $resvoz['rand'];?>"id="schetkal<?echo $resvoz['rand'];?>"><?if($resvoz['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($resvoz['datebron']));
-	$monvis=date('m', strtotime($resvoz['datebron']));
-	$yesrvis=date('Y', strtotime($resvoz['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $resvoz['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $resvoz['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $resvoz['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $resvoz['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $resvoz['rand'];?>' id="datebr<?echo $resvoz['rand'];?>" type="date"value="<?if($resvoz['datebron']!="0000-00-00"){echo $resvoz['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $resvoz['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $resvoz['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $resvoz['rand'];?>').show();
-    $('.modal-window<?echo $resvoz['rand'];?>').show();
-	$('#kalbr<?echo $resvoz['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $resvoz['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $resvoz['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $resvoz['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resvoz['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $resvoz['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $resvoz['rand'];?>').hide();
-	  $('#kalbr<?echo $resvoz['rand'];?>').hide();
-    $('.modal-window<?echo $resvoz['rand'];?>').hide();
-	document.getElementById("scales<?echo $resvoz['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $resvoz['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $resvoz['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($resvoz['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $resvoz['rand'];?>"><?if($resvoz['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resvoz['datezvon']));
-	$monvis=date('m', strtotime($resvoz['datezvon']));
-	$yesrvis=date('Y', strtotime($resvoz['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $resvoz['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $resvoz['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $resvoz['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $resvoz['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $resvoz['rand'];?>' id="datezs<?echo $resvoz['rand'];?>" type="date"value="<?if($resvoz['datezvon']!="0000-00-00"){echo $resvoz['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $resvoz['rand'];?>' id="timezs<?echo $resvoz['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $resvoz['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $resvoz['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $resvoz['rand'];?>').show();
-    $('.modal-windowzs<?echo $resvoz['rand'];?>').show();
-	$('#kalz<?echo $resvoz['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $resvoz['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $resvoz['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $resvoz['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $resvoz['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resvoz['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $resvoz['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $resvoz['rand'];?>').hide();
-	  $('#kalzs<?echo $resvoz['rand'];?>').hide();
-    $('.modal-windowzs<?echo $resvoz['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $resvoz['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $resvoz['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $resvoz['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $resvoz['rand'];?>"id="movschet<?echo $resvoz['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $resvoz['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $resvoz['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $resvoz['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resvoz['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resvoz['idkli'];?>&parent=<?echo $resvoz['produkt'];?>&ogrn=<?echo $resvoz['orgh'];?>&inn=<?echo $resvoz['inn'];?>&kpp=<?echo $resvoz['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resvoz['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $resvoz['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $resvoz['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $resvoz['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $resvoz['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $resvoz['rand'];?>').hide();
-                                $('#kalm<?echo $resvoz['rand'];?>').hide();
-                                $('.modal-windowm<?echo $resvoz['rand'];?>').hide();
-                                $('#prich<?echo $resvoz['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $resvoz['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=vozvrat&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resvoz['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=vozvrat&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $resvoz['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resvoz['rand'];?>').show();
-                $('.modal-windowm<?echo $resvoz['rand'];?>').show();
-                $('#kalm<?echo $resvoz['rand'];?>').show();
-            });
-            $('#otkaz<?echo $resvoz['rand'];?>').click(function () {
-
-                $('#prich<?echo $resvoz['rand'];?>').show();
-
-            });
-            $('#vist<?echo $resvoz['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resvoz['rand'];?>').hide();
-                $('#kalm<?echo $resvoz['rand'];?>').hide();
-                $('.modal-windowm<?echo $resvoz['rand'];?>').hide();
-                $('#prich<?echo $resvoz['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $resvoz['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $resvoz['rand'];?>').hide();
-                $('#kalm<?echo $resvoz['rand'];?>').hide();
-                $('.modal-windowm<?echo $resvoz['rand'];?>').hide();
-                $('#prich<?echo $resvoz['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $resvoz['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resvoz['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resvoz['ogrn']);?>&kli=<? echo $resvoz['idkli'];?>&lico=<? echo $resvoz['lico'];?>&gr=<? echo $resvoz['gr'];?>&nomerschet=<? echo $resvoz['ns'];?>&produkt=<? echo $resvoz['produkt'];?>&inn=<? echo $resvoz['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $resvoz['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resvoz['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $resvoz['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($resvoz, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($resvoz, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($resvoz); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="pereplata"){
-if ($_GET['tipi']=="1"){
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '12354')";
-	}
-
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '12355')";
-	}?>
-<?php $rpere = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+if ($showAll || $_GET['tipi'] === "1"){
+$status = company_invoice_stage_status_sql('pereplata');?>
+<?php $rpere = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.ogrn as orgh,schet.url,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($respere = mysql_fetch_assoc($rpere))  : ?>
 <tr value="<?php echo $respere['id'];?> "class="schetpere">
 <?$h++;
@@ -5614,240 +1509,23 @@ while($respere = mysql_fetch_assoc($rpere))  : ?>
 <td><?echo $respere['inn'];?></td>
 <td><?echo $respere['kpp'];?></td>
 <td style="width: 30%;"><?echo $respere['ogrn'];?></td>
-<td><?echo $respere['name'];?></td>
+<?php company_invoice_product_cell($respere); ?>
 <td><?echo schet_tip_text($respere);?></td>
 <td style="background:#DCF541;"><?echo $respere['priceks'];?></td>
 <td style="background:#DCF541;"><?echo $respere['price'];?></td>
 <td><?echo $respere['dataprod'];?></td>
 <td style="width: 6%;background:#DCF541;">Переплата</td>
 <td style="width: 7%;"><?echo $respere['f_name'].' '.mb_substr($respere['l_name'],0,1,'UTF-8'),'. '.mb_substr($respere['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($respere['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $respere['rand'];?>"id="schetkal<?echo $respere['rand'];?>"><?if($respere['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($respere['datebron']));
-	$monvis=date('m', strtotime($respere['datebron']));
-	$yesrvis=date('Y', strtotime($respere['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $respere['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $respere['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $respere['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $respere['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $respere['rand'];?>' id="datebr<?echo $respere['rand'];?>" type="date"value="<?if($respere['datebron']!="0000-00-00"){echo $respere['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $respere['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $respere['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $respere['rand'];?>').show();
-    $('.modal-window<?echo $respere['rand'];?>').show();
-	$('#kalbr<?echo $respere['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $respere['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $respere['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $respere['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $respere['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $respere['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $respere['rand'];?>').hide();
-	  $('#kalbr<?echo $respere['rand'];?>').hide();
-    $('.modal-window<?echo $respere['rand'];?>').hide();
-	document.getElementById("scales<?echo $respere['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $respere['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $respere['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($respere['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $respere['rand'];?>"><?if($respere['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($respere['datezvon']));
-	$monvis=date('m', strtotime($respere['datezvon']));
-	$yesrvis=date('Y', strtotime($respere['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $respere['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $respere['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $respere['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $respere['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $respere['rand'];?>' id="datezs<?echo $respere['rand'];?>" type="date"value="<?if($respere['datezvon']!="0000-00-00"){echo $respere['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $respere['rand'];?>' id="timezs<?echo $respere['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $respere['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $respere['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $respere['rand'];?>').show();
-    $('.modal-windowzs<?echo $respere['rand'];?>').show();
-	$('#kalz<?echo $respere['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $respere['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $respere['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $respere['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $respere['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $respere['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $respere['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $respere['rand'];?>').hide();
-	  $('#kalzs<?echo $respere['rand'];?>').hide();
-    $('.modal-windowzs<?echo $respere['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $respere['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $respere['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $respere['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $respere['rand'];?>"id="movschet<?echo $respere['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $respere['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $respere['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $respere['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $respere['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $respere['idkli'];?>&parent=<?echo $respere['produkt'];?>&ogrn=<?echo $respere['orgh'];?>&inn=<?echo $respere['inn'];?>&kpp=<?echo $respere['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $respere['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $respere['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $respere['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $respere['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $respere['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $respere['rand'];?>').hide();
-                                $('#kalm<?echo $respere['rand'];?>').hide();
-                                $('.modal-windowm<?echo $respere['rand'];?>').hide();
-                                $('#prich<?echo $respere['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $respere['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=pereplata&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$respere['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=pereplata&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $respere['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respere['rand'];?>').show();
-                $('.modal-windowm<?echo $respere['rand'];?>').show();
-                $('#kalm<?echo $respere['rand'];?>').show();
-            });
-            $('#otkaz<?echo $respere['rand'];?>').click(function () {
-
-                $('#prich<?echo $respere['rand'];?>').show();
-
-            });
-            $('#vist<?echo $respere['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respere['rand'];?>').hide();
-                $('#kalm<?echo $respere['rand'];?>').hide();
-                $('.modal-windowm<?echo $respere['rand'];?>').hide();
-                $('#prich<?echo $respere['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $respere['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respere['rand'];?>').hide();
-                $('#kalm<?echo $respere['rand'];?>').hide();
-                $('.modal-windowm<?echo $respere['rand'];?>').hide();
-                $('#prich<?echo $respere['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $respere['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $respere['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $respere['ogrn']);?>&kli=<? echo $respere['idkli'];?>&lico=<? echo $respere['lico'];?>&gr=<? echo $respere['gr'];?>&nomerschet=<? echo $respere['ns'];?>&produkt=<? echo $respere['produkt'];?>&inn=<? echo $respere['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $respere['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $respere['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $respere['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($respere, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($respere, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($respere); ?>
 </tr>
 <?php endwhile; ?>
 <?}
-if ($_GET['tipi']=="2")
+if ($showAll || $_GET['tipi'] === "2")
 {
-	if($_GET['ogr']!="22"&&$_GET['ogr']!="24")
-	{
-		$status="(schet.status = '12354')";
-	}
-
-	if($_GET['ogr']=="24")
-	{
-		$status="(schet.status = '12355')";
-	}?>
-<?php $rpere = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+$status = company_invoice_stage_status_sql('pereplata');?>
+<?php $rpere = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold!='' and $uslugiogrn $status and schet.del='0'AND schet.oplachenks= '1'  AND schet.gotov = '0' AND schet.akt = '0'  AND schet.otk = '0' AND schet.cher = '0' and (schet.prodlenks='0' or schet.prodlen='0') and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
 while($respere = mysql_fetch_assoc($rpere))  : ?>
 <tr value="<?php echo $respere['id'];?> "class="schetpere">
 <?$h++;
@@ -5858,232 +1536,23 @@ while($respere = mysql_fetch_assoc($rpere))  : ?>
 <td><?echo $respere['inn'];?></td>
 <td><?echo $respere['kpp'];?></td>
 <td style="width: 30%;"><?echo $respere['ogrn'];?></td>
-<td><?echo $respere['name'];?></td>
+<?php company_invoice_product_cell($respere); ?>
 <td><?echo schet_tip_text($respere);?></td>
 <td style="background:#DCF541;"><?echo $respere['priceks'];?></td>
 <td style="background:#DCF541;"><?echo $respere['price'];?></td>
 <td><?echo $respere['dataprod'];?></td>
 <td style="width: 6%;background:#DCF541;">Переплата</td>
 <td style="width: 7%;"><?echo $respere['f_name'].' '.mb_substr($respere['l_name'],0,1,'UTF-8'),'. '.mb_substr($respere['o_name'],0,1,'UTF-8').'.';?></td>
-<td><ul class="schetkal"><?if($respere['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-<li name="schetkal<?echo $respere['rand'];?>"id="schetkal<?echo $respere['rand'];?>"><?if($respere['datebron']!="0000-00-00"){?><?
-$dayvis=date('d', strtotime($respere['datebron']));
-	$monvis=date('m', strtotime($respere['datebron']));
-	$yesrvis=date('Y', strtotime($respere['datebron']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadow<?echo $respere['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-window<?echo $respere['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalbr<?echo $respere['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="bron" id="vidbr<?echo $respere['rand'];?>">Добавить бронь</label>
-<input class='form-control datebr<?echo $respere['rand'];?>' id="datebr<?echo $respere['rand'];?>" type="date"value="<?if($respere['datebron']!="0000-00-00"){echo $respere['datebron'];}?>">
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scales<?echo $respere['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-	var sost="";
-$(function(){
-    $('#schetkal<?echo $respere['rand'];?>').click(function () {
-		sost="bron";
-      $('.modal-shadow<?echo $respere['rand'];?>').show();
-    $('.modal-window<?echo $respere['rand'];?>').show();
-	$('#kalbr<?echo $respere['rand'];?>').show();
-    });
- 
-    $('.modal-shadow<?echo $respere['rand'];?>').click(function () {
-		if(sost=="bron")
-		{
-        if(document.getElementById("scales<?echo $respere['rand'];?>").checked==true)
-			{
-				var message="bronyes";
-			}
-		datebroni=document.getElementsByClassName("datebr<?echo $respere['rand'];?>")[0].value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $respere['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetkal<?echo $respere['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadow<?echo $respere['rand'];?>').hide();
-	  $('#kalbr<?echo $respere['rand'];?>').hide();
-    $('.modal-window<?echo $respere['rand'];?>').hide();
-	document.getElementById("scales<?echo $respere['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetkal<?echo $respere['rand'];?>').innerHTML;
-document.getElementById('schetkal<?echo $respere['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-<td>
-<ul class="schetzvons"><?if($respere['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-<li id="schetzvons<?echo $respere['rand'];?>"><?if($respere['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($respere['datezvon']));
-	$monvis=date('m', strtotime($respere['datezvon']));
-	$yesrvis=date('Y', strtotime($respere['datezvon']));
-    $dss= $yesrvis.".".$monvis.".".$dayvis;
-echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-</ul>
-</td>
-   <div class="modal-shadowzs<?echo $respere['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-<div class="modal-windowzs<?echo $respere['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-    <form class="contact_form" method="POST">
-	<div id="kalzs<?echo $respere['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-<label class="zvon" id="vidzs<?echo $respere['rand'];?>">Перезвонить</label>
-<input class='form-control datezs<?echo $respere['rand'];?>' id="datezs<?echo $respere['rand'];?>" type="date"value="<?if($respere['datezvon']!="0000-00-00"){echo $respere['datezvon'];}?>">
-<textarea class='form-control timezs<?echo $respere['rand'];?>' id="timezs<?echo $respere['rand'];?>" type="time"></textarea>
-<div style="padding-bottom: 10px;padding-top: 10px;">
-<input class="check" id="scalezs<?echo $respere['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-<label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-</div>
-</div>
-	</form>
-</div>
-<script>
-$(function(){
-    $('#schetzvons<?echo $respere['rand'];?>').click(function () {
-		sost="zvon";
-      $('.modal-shadowzs<?echo $respere['rand'];?>').show();
-    $('.modal-windowzs<?echo $respere['rand'];?>').show();
-	$('#kalz<?echo $respere['rand'];?>').show();
-    });
- 
-    $('.modal-shadowzs<?echo $respere['rand'];?>').click(function () {
-		if(sost=="zvon")
-		{
-			if(document.getElementById("scalezs<?echo $respere['rand'];?>").checked==true)
-			{
-				var message="zvonyes";
-			}
-		datezvon=document.getElementsByClassName("datezs<?echo $respere['rand'];?>")[0].value;
-		timezvon=document.getElementById("timezs<?echo $respere['rand'];?>").value;
-		$.ajax({  
-                    url: "bron.php",  
-                    cache: false,  
-					data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $respere['rand'];?>&users=<?echo $_GET['id'];?>",
-                    success: function(msg){  
-					 var s = document.getElementById("schetzvons<?echo $respere['rand'];?>");
-				     s.innerHTML = msg;
-                    }  
-                });
-	    }
-      $('.modal-shadowzs<?echo $respere['rand'];?>').hide();
-	  $('#kalzs<?echo $respere['rand'];?>').hide();
-    $('.modal-windowzs<?echo $respere['rand'];?>').hide();
-	document.getElementById("scalezs<?echo $respere['rand'];?>").checked=false;
-    });
-});
-</script>
-<script>
-$(function() {
-  $("#myTable1").tablesorter();
-});
-var dat=document.getElementById('schetzvons<?echo $respere['rand'];?>').innerHTML;
-document.getElementById('schetzvons<?echo $respere['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-</script>
-    <td value="<?echo $respere['rand'];?>"id="movschet<?echo $respere['rand'];?>"><img src="/img/icons8.png"></td>
-    <div class="modal-shadowm<?echo $respere['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-    <div class="modal-windowm<?echo $respere['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-        <form class="contact_form" method="POST">
-            <div id="kalm<?echo $respere['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $respere['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $respere['idkli'];?>&parent=<?echo $respere['produkt'];?>&ogrn=<?echo $respere['orgh'];?>&inn=<?echo $respere['inn'];?>&kpp=<?echo $respere['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $respere['ns']?>')">Продлить</label>
-                <label class="otkaz" id="otkaz<?echo $respere['rand'];?>">Отказать</label>
-            </div>
-            <div id="prich<?echo $respere['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                    <label class="otkaz" id="otkazp<?echo $respere['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                    <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                    <script>
-                        $(function() {
-                            $('#otkazp<?echo $respere['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                document.getElementById('modal-shadowkube').style.display = "block";
-                                document.getElementById('kube').style.display = "block";
-                                var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                $('.modal-shadowm<?echo $respere['rand'];?>').hide();
-                                $('#kalm<?echo $respere['rand'];?>').hide();
-                                $('.modal-windowm<?echo $respere['rand'];?>').hide();
-                                $('#prich<?echo $respere['rand'];?>').hide();
-                                $.ajax({
-                                    type: "POST",
-                                    url: "otkazschet.php",
-                                    data: "tipotkaz=" + n + "&rand=<?echo $respere['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=pereplata&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$respere['rand'], $invoiceActionUser); ?>",
-                                    success: function (html) {
-                                        $.ajax({
-                                            url: "tablschetosn.php",
-                                            cache: false,
-                                            data: "tip=pereplata&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                            success: function (html) {
-                                                $("#tablosn").html(html);
-                                                document.getElementById('modal-shadowkube').style.display = "none";
-                                                document.getElementById('kube').style.display = "none";
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        });
-                    </script>
-                <?endwhile?>
-            </div>
-    </div>
-
-    </form>
-
-
-    </div>
-    <script>
-        $(function(){
-            $('#movschet<?echo $respere['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respere['rand'];?>').show();
-                $('.modal-windowm<?echo $respere['rand'];?>').show();
-                $('#kalm<?echo $respere['rand'];?>').show();
-            });
-            $('#otkaz<?echo $respere['rand'];?>').click(function () {
-
-                $('#prich<?echo $respere['rand'];?>').show();
-
-            });
-            $('#vist<?echo $respere['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respere['rand'];?>').hide();
-                $('#kalm<?echo $respere['rand'];?>').hide();
-                $('.modal-windowm<?echo $respere['rand'];?>').hide();
-                $('#prich<?echo $respere['rand'];?>').hide();
-
-            });
-            $('.modal-shadowm<?echo $respere['rand'];?>').click(function () {
-                $('.modal-shadowm<?echo $respere['rand'];?>').hide();
-                $('#kalm<?echo $respere['rand'];?>').hide();
-                $('.modal-windowm<?echo $respere['rand'];?>').hide();
-                $('#prich<?echo $respere['rand'];?>').hide();
-            });
-        });
-
-    </script>
-<td value="<?echo $respere['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $respere['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $respere['ogrn']);?>&kli=<? echo $respere['idkli'];?>&lico=<? echo $respere['lico'];?>&gr=<? echo $respere['gr'];?>&nomerschet=<? echo $respere['ns'];?>&produkt=<? echo $respere['produkt'];?>&inn=<? echo $respere['inn'];?>"><img src="/img/qwerty.png"></a></td>
-<td value="<?echo $respere['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $respere['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-<td><a target="_blank" href=<?echo $respere['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+<?php company_invoice_reminder_cell($respere, $invoiceActionUser); ?>
+    <?php company_invoice_action_cell($respere, $invoiceActionUser, false); ?>
+<?php company_invoice_link_cells($respere); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
 <?if($_GET['tip']=="schetall"){
-if ($_GET['tipi']=="1") {
+if ($showAll || $_GET['tipi'] === "1") {
 ?>
-    <?php $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.rand,schet.kto,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn  schet.del='0' and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+    <?php $rschetall = mysql_query("SELECT schet.id,schet.akt,schet.cher,schet.otk,schet.dataprod,schet.ns,schet.rand,schet.kto,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn  schet.del='0' and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
     while($resschetall = mysql_fetch_assoc($rschetall))  :
         if( $resschetall['oplachenks']!="1")
         {
@@ -6249,11 +1718,11 @@ if ($_GET['tipi']=="1") {
                 $statussi="Черновик";
                 $color="background:#BC9B79;";
             }
-            if ($resschetall['status']=='23' || $resrna['status']=='12356'){
+            if ($resschetall['status']=='23' || $resschetall['status']=='12356'){
                 $statussi="Возврат";
                 $color="background:#E45A51;";
             }
-            if ($resschetall['status']=='12354' || $resrna['status']=='12355'){
+            if ($resschetall['status']=='12354' || $resschetall['status']=='12355'){
                 $statussi="Переплата";
                 $color="background:#DCF541;";
             }
@@ -6271,231 +1740,24 @@ if ($_GET['tipi']=="1") {
             <td><?echo $resschetall['inn'];?></td>
             <td><?echo $resschetall['kpp'];?></td>
             <td style="width: 30%;"><?echo $resschetall['ogrn'];?></td>
-            <td><?echo $resschetall['name'];?></td>
+            <?php company_invoice_product_cell($resschetall); ?>
             <td><?echo schet_tip_text($resschetall);?></td>
             <td style="<? echo $color;?>"><?echo $resschetall['priceks'];?></td>
             <td style="<? echo $color;?>"><?echo $resschetall['price'];?></td>
             <td><?echo $resschetall['dataprod'];?></td>
             <td style="width: 6%;<? echo $color;?>"><?echo $statussi;?></td>
             <td style="width: 7%;"><?echo $resschetall['f_name'].' '.mb_substr($resschetall['l_name'],0,1,'UTF-8'),'. '.mb_substr($resschetall['o_name'],0,1,'UTF-8').'.';?></td>
-            <td><ul class="schetkal"><?if($resschetall['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-                    <li name="schetkal<?echo $resschetall['rand'];?>"id="schetkal<?echo $resschetall['rand'];?>"><?if($resschetall['datebron']!="0000-00-00"){?><?
-                            $dayvis=date('d', strtotime($resschetall['datebron']));
-                            $monvis=date('m', strtotime($resschetall['datebron']));
-                            $yesrvis=date('Y', strtotime($resschetall['datebron']));
-                            $dss= $yesrvis.".".$monvis.".".$dayvis;
-                            echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-                </ul>
-            </td>
-            <div class="modal-shadow<?echo $resschetall['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-            <div class="modal-window<?echo $resschetall['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-                <form class="contact_form" method="POST">
-                    <div id="kalbr<?echo $resschetall['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-                        <label class="bron" id="vidbr<?echo $resschetall['rand'];?>">Добавить бронь</label>
-                        <input class='form-control datebr<?echo $resschetall['rand'];?>' id="datebr<?echo $resschetall['rand'];?>" type="date"value="<?if($resschetall['datebron']!="0000-00-00"){echo $resschetall['datebron'];}?>">
-                        <div style="padding-bottom: 10px;padding-top: 10px;">
-                            <input class="check" id="scales<?echo $resschetall['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-                            <label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-                        </div>
-                    </div>
-                </form>
-            </div>
-            <script>
-                var sost="";
-                $(function(){
-                    $('#schetkal<?echo $resschetall['rand'];?>').click(function () {
-                        sost="bron";
-                        $('.modal-shadow<?echo $resschetall['rand'];?>').show();
-                        $('.modal-window<?echo $resschetall['rand'];?>').show();
-                        $('#kalbr<?echo $resschetall['rand'];?>').show();
-                    });
-
-                    $('.modal-shadow<?echo $resschetall['rand'];?>').click(function () {
-                        if(sost=="bron")
-                        {
-                            if(document.getElementById("scales<?echo $resschetall['rand'];?>").checked==true)
-                            {
-                                var message="bronyes";
-                            }
-                            datebroni=document.getElementsByClassName("datebr<?echo $resschetall['rand'];?>")[0].value;
-                            $.ajax({
-                                url: "bron.php",
-                                cache: false,
-                                data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resschetall['rand'];?>&users=<?echo $_GET['id'];?>",
-                                success: function(msg){
-                                    var s = document.getElementById("schetkal<?echo $resschetall['rand'];?>");
-                                    s.innerHTML = msg;
-                                }
-                            });
-                        }
-                        $('.modal-shadow<?echo $resschetall['rand'];?>').hide();
-                        $('#kalbr<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-window<?echo $resschetall['rand'];?>').hide();
-                        document.getElementById("scales<?echo $resschetall['rand'];?>").checked=false;
-                    });
-                });
-            </script>
-            <script>
-                $(function() {
-                    $("#myTable1").tablesorter();
-                });
-                var dat=document.getElementById('schetkal<?echo $resschetall['rand'];?>').innerHTML;
-                document.getElementById('schetkal<?echo $resschetall['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-            </script>
-            <td>
-                <ul class="schetzvons"><?if($resschetall['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-                    <li id="schetzvons<?echo $resschetall['rand'];?>"><?if($resschetall['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resschetall['datezvon']));
-                            $monvis=date('m', strtotime($resschetall['datezvon']));
-                            $yesrvis=date('Y', strtotime($resschetall['datezvon']));
-                            $dss= $yesrvis.".".$monvis.".".$dayvis;
-                            echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-                </ul>
-            </td>
-            <div class="modal-shadowzs<?echo $resschetall['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-            <div class="modal-windowzs<?echo $resschetall['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-                <form class="contact_form" method="POST">
-                    <div id="kalzs<?echo $resschetall['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-                        <label class="zvon" id="vidzs<?echo $resschetall['rand'];?>">Перезвонить</label>
-                        <input class='form-control datezs<?echo $resschetall['rand'];?>' id="datezs<?echo $resschetall['rand'];?>" type="date"value="<?if($resschetall['datezvon']!="0000-00-00"){echo $resschetall['datezvon'];}?>">
-                        <textarea class='form-control timezs<?echo $resschetall['rand'];?>' id="timezs<?echo $resschetall['rand'];?>" type="time"></textarea>
-                        <div style="padding-bottom: 10px;padding-top: 10px;">
-                            <input class="check" id="scalezs<?echo $resschetall['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-                            <label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-                        </div>
-                    </div>
-                </form>
-            </div>
-            <script>
-                $(function(){
-                    $('#schetzvons<?echo $resschetall['rand'];?>').click(function () {
-                        sost="zvon";
-                        $('.modal-shadowzs<?echo $resschetall['rand'];?>').show();
-                        $('.modal-windowzs<?echo $resschetall['rand'];?>').show();
-                        $('#kalz<?echo $resschetall['rand'];?>').show();
-                    });
-
-                    $('.modal-shadowzs<?echo $resschetall['rand'];?>').click(function () {
-                        if(sost=="zvon")
-                        {
-                            if(document.getElementById("scalezs<?echo $resschetall['rand'];?>").checked==true)
-                            {
-                                var message="zvonyes";
-                            }
-                            datezvon=document.getElementsByClassName("datezs<?echo $resschetall['rand'];?>")[0].value;
-                            timezvon=document.getElementById("timezs<?echo $resschetall['rand'];?>").value;
-                            $.ajax({
-                                url: "bron.php",
-                                cache: false,
-                                data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resschetall['rand'];?>&users=<?echo $_GET['id'];?>",
-                                success: function(msg){
-                                    var s = document.getElementById("schetzvons<?echo $resschetall['rand'];?>");
-                                    s.innerHTML = msg;
-                                }
-                            });
-                        }
-                        $('.modal-shadowzs<?echo $resschetall['rand'];?>').hide();
-                        $('#kalzs<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-windowzs<?echo $resschetall['rand'];?>').hide();
-                        document.getElementById("scalezs<?echo $resschetall['rand'];?>").checked=false;
-                    });
-                });
-            </script>
-            <script>
-                $(function() {
-                    $("#myTable1").tablesorter();
-                });
-                var dat=document.getElementById('schetzvons<?echo $resschetall['rand'];?>').innerHTML;
-                document.getElementById('schetzvons<?echo $resschetall['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-            </script>
-            <td value="<?echo $resschetall['rand'];?>"id="movschet<?echo $resschetall['rand'];?>"><img src="/img/icons8.png"></td>
-            <div class="modal-shadowm<?echo $resschetall['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-            <div class="modal-windowm<?echo $resschetall['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-                <form class="contact_form" method="POST">
-                    <div id="kalm<?echo $resschetall['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resschetall['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resschetall['idkli'];?>&parent=<?echo $resschetall['produkt'];?>&ogrn=<?echo $resschetall['orgh'];?>&inn=<?echo $resschetall['inn'];?>&kpp=<?echo $resschetall['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resschetall['ns']?>')">Продлить</label>
-                        <label class="otkaz" id="otkaz<?echo $resschetall['rand'];?>">Отказать</label>
-                    </div>
-                    <div id="prich<?echo $resschetall['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                        <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                        while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                            <label class="otkaz" id="otkazp<?echo $resschetall['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                            <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                            <script>
-                                $(function() {
-                                    $('#otkazp<?echo $resschetall['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                        document.getElementById('modal-shadowkube').style.display = "block";
-                                        document.getElementById('kube').style.display = "block";
-                                        var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                        $('.modal-shadowm<?echo $resschetall['rand'];?>').hide();
-                                        $('#kalm<?echo $resschetall['rand'];?>').hide();
-                                        $('.modal-windowm<?echo $resschetall['rand'];?>').hide();
-                                        $('#prich<?echo $resschetall['rand'];?>').hide();
-                                        $.ajax({
-                                            type: "POST",
-                                            url: "otkazschet.php",
-                                            data: "tipotkaz=" + n + "&rand=<?echo $resschetall['rand'];?>&kto=<? echo $_GET['id'];?>&tipschet=pereplata&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$resschetall['rand'], $invoiceActionUser); ?>",
-                                            success: function (html) {
-                                                $.ajax({
-                                                    url: "tablschetosn.php",
-                                                    cache: false,
-                                                    data: "tip=pereplata&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                                    success: function (html) {
-                                                        $("#tablosn").html(html);
-                                                        document.getElementById('modal-shadowkube').style.display = "none";
-                                                        document.getElementById('kube').style.display = "none";
-                                                    }
-                                                });
-                                            }
-                                        });
-                                    });
-                                });
-                            </script>
-                        <?endwhile?>
-                    </div>
-            </div>
-
-            </form>
-
-
-            </div>
-            <script>
-                $(function(){
-                    $('#movschet<?echo $resschetall['rand'];?>').click(function () {
-                        $('.modal-shadowm<?echo $resschetall['rand'];?>').show();
-                        $('.modal-windowm<?echo $resschetall['rand'];?>').show();
-                        $('#kalm<?echo $resschetall['rand'];?>').show();
-                    });
-                    $('#otkaz<?echo $resschetall['rand'];?>').click(function () {
-
-                        $('#prich<?echo $resschetall['rand'];?>').show();
-
-                    });
-                    $('#vist<?echo $resschetall['rand'];?>').click(function () {
-                        $('.modal-shadowm<?echo $resschetall['rand'];?>').hide();
-                        $('#kalm<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-windowm<?echo $resschetall['rand'];?>').hide();
-                        $('#prich<?echo $resschetall['rand'];?>').hide();
-
-                    });
-                    $('.modal-shadowm<?echo $resschetall['rand'];?>').click(function () {
-                        $('.modal-shadowm<?echo $resschetall['rand'];?>').hide();
-                        $('#kalm<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-windowm<?echo $resschetall['rand'];?>').hide();
-                        $('#prich<?echo $resschetall['rand'];?>').hide();
-                    });
-                });
-
-            </script>
-            <td value="<?echo $resschetall['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resschetall['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resschetall['ogrn']);?>&kli=<? echo $resschetall['idkli'];?>&lico=<? echo $resschetall['lico'];?>&gr=<? echo $resschetall['gr'];?>&nomerschet=<? echo $resschetall['ns'];?>&produkt=<? echo $resschetall['produkt'];?>&inn=<? echo $resschetall['inn'];?>"><img src="/img/qwerty.png"></a></td>
-            <td value="<?echo $resschetall['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resschetall['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-            <td><a target="_blank" href=<?echo $resschetall['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+            <?php company_invoice_reminder_cell($resschetall, $invoiceActionUser); ?>
+            <?php company_invoice_action_cell($resschetall, $invoiceActionUser, false); ?>
+            <?php company_invoice_link_cells($resschetall); ?>
         </tr>
     <?php endwhile; }?>
-<?if ($_GET['tipi']=="2")
+<?if ($showAll || $_GET['tipi'] === "2")
 {?>
-    <?php $openRenewalsWhere = company_open_renewals_sql($_GET['ds'], $_GET['df']);
-$rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.otk,DATE_FORMAT(schet.datasert,'%Y.%m.%d') as sert,DATE_FORMAT(schet.dataprod,'%Y.%m.%d') as prod,schet.rand,schet.kto,schet.prodlenks,schet.prodlens,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,DATE_FORMAT(schet.datezvon,'%d.%m.%Y') as date_zvon,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,schet.tipprod,schet.price,schet.priceks,DATE_FORMAT(schet.dataprod,'%m') as date_po,DATE_FORMAT(schet.dataprod,'%Y') as date_poy,DATE_FORMAT(schet.datasert,'%m') as date_se,DATE_FORMAT(schet.datasert,'%Y') as date_sey,schet.dataprod,schet.datasert,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE $uslugiogrn $openRenewalsWhere group by schet.rand");
+    <?php $openRenewalsWhere = $showAll
+        ? company_issued_renewals_sql($dataproms, $datapromf)
+        : company_open_renewals_sql($_GET['ds'], $_GET['df']);
+$rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.otk,DATE_FORMAT(schet.datasert,'%Y.%m.%d') as sert,DATE_FORMAT(schet.dataprod,'%Y.%m.%d') as prod,schet.rand,schet.kto,schet.prodlenks,schet.prodlens,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,DATE_FORMAT(schet.dataprod,'%m') as date_po,DATE_FORMAT(schet.dataprod,'%Y') as date_poy,DATE_FORMAT(schet.datasert,'%m') as date_se,DATE_FORMAT(schet.datasert,'%Y') as date_sey,schet.dataprod,schet.datasert,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE $uslugiogrn $openRenewalsWhere group by schet.rand");
     while($resschetall = mysql_fetch_assoc($rschetall))  :
         if( $resschetall['oplachenks']!="1")
         {
@@ -6649,11 +1911,11 @@ $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.ot
                 $statussi="На отгрузке.";
                 $color="background:#85D6D1;";
             }
-            if ($resschetall['status']=='23' || $resrna['status']=='12356'){
+            if ($resschetall['status']=='23' || $resschetall['status']=='12356'){
                 $statussi="Возврат";
                 $color="background:#E45A51;";
             }
-            if ($resschetall['status']=='12354' || $resrna['status']=='12355'){
+            if ($resschetall['status']=='12354' || $resschetall['status']=='12355'){
                 $statussi="Переплата";
                 $color="background:#DCF541;";
             }
@@ -6687,7 +1949,7 @@ $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.ot
             <td><?echo $resschetall['inn'];?></td>
             <td><?echo $resschetall['kpp'];?></td>
             <td style="width: 30%;"><?echo $resschetall['ogrn'];?></td>
-            <td><?echo $resschetall['name'];?></td>
+            <?php company_invoice_product_cell($resschetall); ?>
             <td><?php echo $resschetall['tipprod'] === 'Сер/Пос' ? 'Сертификат / Поставка' : schet_tip_text($resschetall); ?></td>
             <td style="<? echo $color;?>"><?echo $resschetall['priceks'];?></td>
             <td style="<? echo $color;?>"><?echo $resschetall['price'];?></td>
@@ -6705,224 +1967,26 @@ $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.ot
                 document.getElementById('datpr<?echo $resschetall['rand'];?>').innerHTML=dat.split('.').reverse().join('.');</script>
             <td style="width: 6%;<? echo $color;?>"><?echo $statussi;?></td>
             <td style="width: 7%;"><?echo $resschetall['f_name'].' '.mb_substr($resschetall['l_name'],0,1,'UTF-8'),'. '.mb_substr($resschetall['o_name'],0,1,'UTF-8').'.';?></td>
-            <td><ul class="schetkal"><?if($resschetall['datebron']!="0000-00-00"){?><img src="/img/dino.png"><?}?>
-                    <li name="schetkal<?echo $resschetall['rand'];?>"id="schetkal<?echo $resschetall['rand'];?>"><?if($resschetall['datebron']!="0000-00-00"){?><?
-                            $dayvis=date('d', strtotime($resschetall['datebron']));
-                            $monvis=date('m', strtotime($resschetall['datebron']));
-                            $yesrvis=date('Y', strtotime($resschetall['datebron']));
-                            $dss= $yesrvis.".".$monvis.".".$dayvis;
-                            echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-                </ul>
-            </td>
-            <div class="modal-shadow<?echo $resschetall['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-            <div class="modal-window<?echo $resschetall['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-                <form class="contact_form" method="POST">
-                    <div id="kalbr<?echo $resschetall['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-                        <label class="bron" id="vidbr<?echo $resschetall['rand'];?>">Добавить бронь</label>
-                        <input class='form-control datebr<?echo $resschetall['rand'];?>' id="datebr<?echo $resschetall['rand'];?>" type="date"value="<?if($resschetall['datebron']!="0000-00-00"){echo $resschetall['datebron'];}?>">
-                        <div style="padding-bottom: 10px;padding-top: 10px;">
-                            <input class="check" id="scales<?echo $resschetall['rand'];?>" name="scales" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-                            <label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scales">Отправить письмо на почту</label>
-                        </div>
-                    </div>
-                </form>
-            </div>
-            <script>
-                var sost="";
-                $(function(){
-                    $('#schetkal<?echo $resschetall['rand'];?>').click(function () {
-                        sost="bron";
-                        $('.modal-shadow<?echo $resschetall['rand'];?>').show();
-                        $('.modal-window<?echo $resschetall['rand'];?>').show();
-                        $('#kalbr<?echo $resschetall['rand'];?>').show();
-                    });
-
-                    $('.modal-shadow<?echo $resschetall['rand'];?>').click(function () {
-                        if(sost=="bron")
-                        {
-                            if(document.getElementById("scales<?echo $resschetall['rand'];?>").checked==true)
-                            {
-                                var message="bronyes";
-                            }
-                            datebroni=document.getElementsByClassName("datebr<?echo $resschetall['rand'];?>")[0].value;
-                            $.ajax({
-                                url: "bron.php",
-                                cache: false,
-                                data: "tip=bron&message="+message+"&datebron="+datebroni+"&rand=<?echo $resschetall['rand'];?>&users=<?echo $_GET['id'];?>",
-                                success: function(msg){
-                                    var s = document.getElementById("schetkal<?echo $resschetall['rand'];?>");
-                                    s.innerHTML = msg;
-                                }
-                            });
-                        }
-                        $('.modal-shadow<?echo $resschetall['rand'];?>').hide();
-                        $('#kalbr<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-window<?echo $resschetall['rand'];?>').hide();
-                        document.getElementById("scales<?echo $resschetall['rand'];?>").checked=false;
-                    });
-                });
-            </script>
-            <script>
-                $(function() {
-                    $("#myTable1").tablesorter();
-                });
-                var dat=document.getElementById('schetkal<?echo $resschetall['rand'];?>').innerHTML;
-                document.getElementById('schetkal<?echo $resschetall['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-            </script>
-            <td>
-                <ul class="schetzvons"><?if($resschetall['datezvon']!="0000-00-00"){?><img src="/img/phonegreen.png"><?}?>
-                    <li id="schetzvons<?echo $resschetall['rand'];?>"><?if($resschetall['date_zvon']!="00.00.0000"){?><?$dayvis=date('d', strtotime($resschetall['datezvon']));
-                            $monvis=date('m', strtotime($resschetall['datezvon']));
-                            $yesrvis=date('Y', strtotime($resschetall['datezvon']));
-                            $dss= $yesrvis.".".$monvis.".".$dayvis;
-                            echo $yesrvis.".".$monvis.".".$dayvis;}?></li>
-                </ul>
-            </td>
-            <div class="modal-shadowzs<?echo $resschetall['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-            <div class="modal-windowzs<?echo $resschetall['rand'];?>"style=" position: fixed;top:50%;left:75%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-                <form class="contact_form" method="POST">
-                    <div id="kalzs<?echo $resschetall['rand'];?>"style="width: 60%;float: left;background: white;border-radius: 3px;">
-                        <label class="zvon" id="vidzs<?echo $resschetall['rand'];?>">Перезвонить</label>
-                        <input class='form-control datezs<?echo $resschetall['rand'];?>' id="datezs<?echo $resschetall['rand'];?>" type="date"value="<?if($resschetall['datezvon']!="0000-00-00"){echo $resschetall['datezvon'];}?>">
-                        <textarea class='form-control timezs<?echo $resschetall['rand'];?>' id="timezs<?echo $resschetall['rand'];?>" type="time"></textarea>
-                        <div style="padding-bottom: 10px;padding-top: 10px;">
-                            <input class="check" id="scalezs<?echo $resschetall['rand'];?>" name="scalezs" type="checkbox" style="float: left;height: 25px;width: 25px;margin-top:0px;">
-                            <label style="position: relative; font-size: 14pt; color: rgb(83, 101, 112); font-weight: normal;" id="scalesl" for="scalezs">Отправить письмо на почту</label>
-                        </div>
-                    </div>
-                </form>
-            </div>
-            <script>
-                $(function(){
-                    $('#schetzvons<?echo $resschetall['rand'];?>').click(function () {
-                        sost="zvon";
-                        $('.modal-shadowzs<?echo $resschetall['rand'];?>').show();
-                        $('.modal-windowzs<?echo $resschetall['rand'];?>').show();
-                        $('#kalz<?echo $resschetall['rand'];?>').show();
-                    });
-
-                    $('.modal-shadowzs<?echo $resschetall['rand'];?>').click(function () {
-                        if(sost=="zvon")
-                        {
-                            if(document.getElementById("scalezs<?echo $resschetall['rand'];?>").checked==true)
-                            {
-                                var message="zvonyes";
-                            }
-                            datezvon=document.getElementsByClassName("datezs<?echo $resschetall['rand'];?>")[0].value;
-                            timezvon=document.getElementById("timezs<?echo $resschetall['rand'];?>").value;
-                            $.ajax({
-                                url: "bron.php",
-                                cache: false,
-                                data: "tip=zvon&massage="+message+"&datezvon="+datezvon+"&timezvon="+timezvon+"&rand=<?echo $resschetall['rand'];?>&users=<?echo $_GET['id'];?>",
-                                success: function(msg){
-                                    var s = document.getElementById("schetzvons<?echo $resschetall['rand'];?>");
-                                    s.innerHTML = msg;
-                                }
-                            });
-                        }
-                        $('.modal-shadowzs<?echo $resschetall['rand'];?>').hide();
-                        $('#kalzs<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-windowzs<?echo $resschetall['rand'];?>').hide();
-                        document.getElementById("scalezs<?echo $resschetall['rand'];?>").checked=false;
-                    });
-                });
-            </script>
-            <script>
-                $(function() {
-                    $("#myTable1").tablesorter();
-                });
-                var dat=document.getElementById('schetzvons<?echo $resschetall['rand'];?>').innerHTML;
-                document.getElementById('schetzvons<?echo $resschetall['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
-            </script>
-            <td value="<?echo $resschetall['rand'];?>"id="movschet<?echo $resschetall['rand'];?>"><img src="/img/icons8.png"></td>
-            <div class="modal-shadowm<?echo $resschetall['rand'];?>" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0.5;"></div>
-            <div class="modal-windowm<?echo $resschetall['rand'];?>"style=" position: fixed;top:50%;left:95%;margin:-100px 0 0 -200px;width:450px;height:auto;border-radius:10px;display:none;background:transparent; z-index:9999;">
-                <form class="contact_form" method="POST">
-                    <div id="kalm<?echo $resschetall['rand'];?>"style="float: left;background: white;border-radius: 3px;">
-                <label class="visto" id="vist<?echo $resschetall['rand'];?>" onclick="window.open('<?php echo VOOVI_MAIN_URL; ?>/newschet.php?id=<?echo $resschetall['idkli'];?>&parent=<?echo $resschetall['produkt'];?>&ogrn=<?echo $resschetall['orgh'];?>&inn=<?echo $resschetall['inn'];?>&kpp=<?echo $resschetall['kpp'];?>&tip=<?echo $_GET['ogr'];?>&head=&oldns=<?echo $resschetall['ns']?>')">Продлить</label>
-                        <label class="otkaz" id="otkaz<?echo $resschetall['rand'];?>">Отказать</label>
-                    </div>
-                    <div id="prich<?echo $resschetall['rand'];?>"style="display: none;position: relative;float: left;right: 480px;background: white;border-radius: 3px;bottom: 200px;padding-left: 10px;height: 750px;overflow-y: scroll;">
-                        <?php $rotkaz = mysql_query("SELECT * FROM `prichotk`");
-                        while($resotkaz = mysql_fetch_assoc($rotkaz))  : ?>
-                            <label class="otkaz" id="otkazp<?echo $resschetall['rand'];?><? echo $resotkaz['id'];?>"><? echo $resotkaz['value'];?></label>
-                            <input id="otkazp<? echo $resotkaz['id'];?>" value="<? echo $resotkaz['id'];?>" style="display:none;">
-                            <script>
-                                $(function() {
-                                    $('#otkazp<?echo $resschetall['rand'];?><? echo $resotkaz['id'];?>').click(function () {
-
-                                        document.getElementById('modal-shadowkube').style.display = "block";
-                                        document.getElementById('kube').style.display = "block";
-                                        var n = document.getElementById("otkazp<? echo $resotkaz['id'];?>").value;
-                                        $('.modal-shadowm<?echo $resschetall['rand'];?>').hide();
-                                        $('#kalm<?echo $resschetall['rand'];?>').hide();
-                                        $('.modal-windowm<?echo $resschetall['rand'];?>').hide();
-                                        $('#prich<?echo $resschetall['rand'];?>').hide();
-                                        $.ajax({
-                                            type: "POST",
-                                            url: "otkazschet.php",
-                                            data: "tipotkaz=" + n + "&rand=<?echo $_GET['rand'];?>&tipschet=pereplata&creation_token=<?php echo voovi_schet_form_token('otkazschet.php:'.$_GET['rand'], $invoiceActionUser); ?>",
-                                            success: function (html) {
-                                                $.ajax({
-                                                    url: "tablschetosn.php",
-                                                    cache: false,
-                                                    data: "tip=pereplata&na=<?echo $_GET['na'];?>&nay=<?echo $_GET['nay'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&ms=<?echo $_GET['ms'];?>&mf=<?echo $_GET['mf'];?>&ogr=<?echo $_GET['ogr'];?>&id=<?echo $_GET['id'];?>&tipi=<?echo $_GET['tipi'];?>&ds=<?echo $_GET['ds'];?>&df=<?echo $_GET['df'];?>&dayys=<?echo $_GET['dayys'];?>&dayyf=<?echo $_GET['dayyf'];?>",
-                                                    success: function (html) {
-                                                        $("#tablosn").html(html);
-                                                        document.getElementById('modal-shadowkube').style.display = "none";
-                                                        document.getElementById('kube').style.display = "none";
-                                                    }
-                                                });
-                                            }
-                                        });
-                                    });
-                                });
-                            </script>
-                        <?endwhile?>
-                    </div>
-            </div>
-
-            </form>
-
-
-            </div>
-            <script>
-                $(function(){
-                    $('#movschet<?echo $resschetall['rand'];?>').click(function () {
-                        $('.modal-shadowm<?echo $resschetall['rand'];?>').show();
-                        $('.modal-windowm<?echo $resschetall['rand'];?>').show();
-                        $('#kalm<?echo $resschetall['rand'];?>').show();
-                    });
-                    $('#otkaz<?echo $resschetall['rand'];?>').click(function () {
-
-                        $('#prich<?echo $resschetall['rand'];?>').show();
-
-                    });
-                    $('#vist<?echo $resschetall['rand'];?>').click(function () {
-                        $('.modal-shadowm<?echo $resschetall['rand'];?>').hide();
-                        $('#kalm<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-windowm<?echo $resschetall['rand'];?>').hide();
-                        $('#prich<?echo $resschetall['rand'];?>').hide();
-
-                    });
-                    $('.modal-shadowm<?echo $resschetall['rand'];?>').click(function () {
-                        $('.modal-shadowm<?echo $resschetall['rand'];?>').hide();
-                        $('#kalm<?echo $resschetall['rand'];?>').hide();
-                        $('.modal-windowm<?echo $resschetall['rand'];?>').hide();
-                        $('#prich<?echo $resschetall['rand'];?>').hide();
-                    });
-                });
-
-            </script>
-            <td value="<?echo $resschetall['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/komnete.php?id=1&rand=<? echo $resschetall['rand'];?>&p=0&ogrn=<? echo str_replace('"', "&quot", $resschetall['ogrn']);?>&kli=<? echo $resschetall['idkli'];?>&lico=<? echo $resschetall['lico'];?>&gr=<? echo $resschetall['gr'];?>&nomerschet=<? echo $resschetall['ns'];?>&produkt=<? echo $resschetall['produkt'];?>&inn=<? echo $resschetall['inn'];?>"><img src="/img/qwerty.png"></a></td>
-            <td value="<?echo $resschetall['rand'];?>"><a target="_blank" href="<?php echo VOOVI_MAIN_URL; ?>/kartklient.php?id=<? echo $resschetall['idkli'];?>"><img src="/img/tablsc.png"></a></td>
-            <td><a target="_blank" href=<?echo $resschetall['url'];?>><img src="/img/ship.png"style="width: 20px;"></a></td>
+            <?php company_invoice_reminder_cell($resschetall, $invoiceActionUser); ?>
+            <?php company_invoice_action_cell($resschetall, $invoiceActionUser, false); ?>
+            <?php company_invoice_link_cells($resschetall); ?>
         </tr>
             <?php endwhile; ?>
 <?}}?>
 </tbody>
 </table>
 </div>
+<?php if (isset($renewalQueuePage) && $hasNextRenewalPage) { ?>
+    <div class="schet-queue-more" data-renewal-next="<?php echo htmlspecialchars($lastRenewal, ENT_QUOTES, 'UTF-8'); ?>">
+        <span role="status"></span>
+        <button type="button" class="btn btn-default" hidden>Загрузить ещё</button>
+    </div>
+<?php } ?>
+<?php if (!$h && $_GET['tip'] === 'prod' && $_GET['tipi'] === '2') { ?>
+    <p class="company-tab-loading">За выбранный период продлений нет.</p>
+<?php } ?>
+<?php require __DIR__.'/invoice_reminder_dialog.php'; ?>
+<?php require __DIR__.'/company_invoice_actions_dialog.php'; ?>
 
 
 <script>
@@ -6970,7 +2034,7 @@ $(function() {
   }
 
   function setCellTitle(cell) {
-    var fullText = cleanText(cell.textContent || cell.innerText || '');
+    var fullText = cleanText(cell.textContent);
     if (fullText && !cell.getAttribute('title')) {
       cell.setAttribute('title', fullText);
     }
@@ -6989,7 +2053,7 @@ $(function() {
       if (node.nodeType === 3) {
         text = cleanText(node.nodeValue);
       } else if (node.nodeType === 1) {
-        text = cleanText(node.textContent || node.innerText || '');
+        text = cleanText(node.textContent);
       }
 
       if (text) {
@@ -6998,7 +2062,7 @@ $(function() {
     }
 
     if (!parts.length) {
-      var fallback = cleanText(cell.textContent || cell.innerText || '');
+      var fallback = cleanText(cell.textContent);
       if (fallback) {
         parts.push(fallback);
       }
@@ -7070,7 +2134,7 @@ $(function() {
       return;
     }
 
-    var fullText = cleanText(cell.textContent || cell.innerText || '');
+    var fullText = cleanText(cell.textContent);
     if (!fullText) {
       return;
     }
@@ -7101,33 +2165,11 @@ $(function() {
     cell.appendChild(span);
   }
 
-  function compactInteractiveDateCell(cell) {
-    if (!cell || cell.getAttribute('data-schet-interactive-date-ready') === '1') {
-      return;
-    }
-
-    var fullText = cleanText(cell.textContent || cell.innerText || '');
-    if (!fullText) {
-      return;
-    }
-
-    cell.setAttribute('data-schet-interactive-date-ready', '1');
-    cell.setAttribute('title', fullText);
-
-    var target = cell.querySelector('li') || cell;
-    var shortText = shortDateText(cleanText(target.textContent || target.innerText || ''));
-    if (shortText) {
-      target.textContent = shortText;
-    }
-  }
 
   function shortTypeText(fullText) {
     var text = cleanText(fullText);
     var key = text.toLowerCase();
     var map = {
-      'сертификат': 'Серт',
-      'поставка': 'Пост',
-      'сер/пос': 'С/П',
       'установка': 'Уст',
       'установка в офисе': 'Уст. оф.',
       'техническое сопровождение': 'Тех. сопр.',
@@ -7157,14 +2199,38 @@ $(function() {
     return text.substr(0, 5);
   }
 
-  function abbreviateTypeCell(cell) {
+  var deliveryTypeIcon = '<svg class="schet-type-delivery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path class="schet-type-icon-surface" d="M11.1 3.4a2 2 0 0 1 1.8 0l7 3.6A2 2 0 0 1 21 8.8v6.4a2 2 0 0 1-1.1 1.8l-7 3.6a2 2 0 0 1-1.8 0l-7-3.6A2 2 0 0 1 3 15.2V8.8A2 2 0 0 1 4.1 7z"/>' +
+    '<path d="m3.3 7.8 8.7 4.5 8.7-4.5M12 12.3v8.5M7.6 5.2l8.8 4.6"/>' +
+    '</svg>';
+  var certificateTypeIcon = '<svg class="schet-type-certificate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<rect class="schet-type-icon-surface" x="4" y="2.75" width="14" height="17" rx="2.5"/>' +
+    '<path d="M7.5 7h7m-7 3.5h4.5"/>' +
+    '<path class="schet-type-icon-surface" d="m14.7 17.8-.9 4 2.7-1.4 2.7 1.4-.9-4"/>' +
+    '<circle cx="16.5" cy="15.3" r="3.8" fill="#fff"/>' +
+    '<path d="m15.1 15.3.9.9 1.8-1.8"/>' +
+    '</svg>';
+  var invoiceTypeIcons = {
+    'поставка': deliveryTypeIcon,
+    'сертификат': certificateTypeIcon,
+    'сертификат/поставка': certificateTypeIcon + deliveryTypeIcon,
+    'поставка/сертификат': deliveryTypeIcon + certificateTypeIcon,
+    'сер/пос': certificateTypeIcon + deliveryTypeIcon
+  };
+
+  function renderTypeCell(cell) {
     if (!cell || cell.getAttribute('data-schet-type-ready') === '1') {
       return;
     }
 
-    var fullText = cleanText(cell.textContent || cell.innerText || '');
+    var fullText = cleanText(cell.textContent);
     if (!fullText) {
       return;
+    }
+
+    var typeKey = fullText.toLowerCase().replace(/\s*\/\s*/g, '/');
+    if (typeKey === 'сер/пос') {
+      fullText = 'Сертификат / Поставка';
     }
 
     cell.setAttribute('data-schet-type-ready', '1');
@@ -7172,6 +2238,18 @@ $(function() {
     cell.innerHTML = '';
 
     var shortNode = document.createElement('span');
+    if (Object.prototype.hasOwnProperty.call(invoiceTypeIcons, typeKey)) {
+      var icons = document.createElement('span');
+      icons.className = 'schet-type-icons';
+      icons.innerHTML = invoiceTypeIcons[typeKey];
+      cell.classList.add('schet-type-icon-cell');
+      cell.appendChild(icons);
+      shortNode.className = 'sr-only';
+      shortNode.textContent = fullText;
+      cell.appendChild(shortNode);
+      return;
+    }
+
     shortNode.className = 'schet-type-short';
     shortNode.textContent = shortTypeText(fullText);
     cell.appendChild(shortNode);
@@ -7187,7 +2265,7 @@ $(function() {
       var typeColumn = -1;
 
       for (var h = 0; h < headers.length; h++) {
-        var label = cleanText(headers[h].textContent || headers[h].innerText || '').toLowerCase();
+        var label = cleanText(headers[h].textContent).toLowerCase();
         var compact = label.replace(/\s+/g, '');
 
         if (label === '№') {
@@ -7248,15 +2326,6 @@ $(function() {
         if (compact === 'менеджер') {
           markColumn(table, h, 'schet-manager-col');
         }
-        if (compact === 'контрольбронь' || compact === 'датазвонка') {
-          markColumn(table, h, 'schet-nowrap-col schet-control-date-col');
-          var controlRows = table.tBodies && table.tBodies.length ? table.tBodies[0].rows : [];
-          for (var cr = 0; cr < controlRows.length; cr++) {
-            if (controlRows[cr].cells && controlRows[cr].cells[h]) {
-              compactInteractiveDateCell(controlRows[cr].cells[h]);
-            }
-          }
-        }
         if (compact === 'наименование') {
           markColumn(table, h, 'schet-company-col');
         }
@@ -7269,7 +2338,7 @@ $(function() {
         var rows = table.tBodies && table.tBodies.length ? table.tBodies[0].rows : [];
         for (var r = 0; r < rows.length; r++) {
           if (rows[r].cells && rows[r].cells[typeColumn]) {
-            abbreviateTypeCell(rows[r].cells[typeColumn]);
+            renderTypeCell(rows[r].cells[typeColumn]);
           }
         }
       }

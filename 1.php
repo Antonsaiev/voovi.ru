@@ -426,7 +426,7 @@ echo "</div>";
 <th >Комментарии</th>
 <th style="width: 1px;"><span class="glyphicon glyphicon-star"></span></th>
 <th style="width: 1px;"><span class="glyphicon glyphicon-ruble" aria-hidden="true"></span></th>
-<th style="width: 1px;"><span class="glyphicon glyphicon-open-file" aria-hidden="true"></span></th>
+<th style="width: 1px;"><img src="/css/invoice-card.svg" width="20" height="20" alt="Документ счёта"></th>
 <th style="width: 8px; text-align: center;">Контур</span></th>
 <th style="width: 8px; text-align: center;">S</th>
 <th style="width: 80px; text-align: center;">Услуга</th>

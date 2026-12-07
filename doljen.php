@@ -402,7 +402,7 @@ echo "</div>";
 <th >Комментарии</th>
 <!--<th style="width: 200px;">Контакты</th>-->
 <th style="width: 8px; text-align: center;">Савоир</th>
-<th style="width: 1px;"><span class="glyphicon glyphicon-open-file" aria-hidden="true"></span></th>
+<th style="width: 1px;"><img src="/css/invoice-card.svg" width="20" height="20" alt="Документ счёта"></th>
 <th style="width: 1px;"><span class="glyphicon glyphicon-cog" aria-hidden="true"></span></th>
 <th style="width: 60px; text-align: center;">Услуга</th>
 <th style="width: 80px; text-align: center;">Выставил</th>
@@ -602,7 +602,7 @@ mysql_query("UPDATE schet SET doki='1' WHERE rand='".$row['rand']."'");
 echo'">';
 
 
-echo '<a  onclick="doc'.$row['rand'].'()"><span class="glyphicon glyphicon-open-file"></span></a>
+echo '<a  onclick="doc'.$row['rand'].'()"><img src="/css/invoice-card.svg" width="20" height="20" alt="Открыть документ счёта"></a>
 <script type="text/javascript">
 function doc'.$row['rand'].'()
 {
@@ -754,7 +754,7 @@ echo '<td>';
 echo "<a href='".VOOVI_MAIN_URL."/kartklient.php?id=".$row['idkli']."'><img style='width: 18px;' src='img/sav.png'></a>";
 if($row['url'] == "0"){
 }else{
-echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='img/ks.png'></a>";
+echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='/css/supplier-invoice.svg' width='20' height='20' alt='Счёт поставщика'></a>";
 }
 echo '</td></tr>';
 }

@@ -55,12 +55,37 @@ function company_open_renewals_sql($from, $to)
         "AND schet.cher='0' AND schet.otk='0' AND CONCAT(schet.y,'-',schet.m,'-',schet.d) BETWEEN '$from' AND '$to'))";
 }
 
+function company_issued_renewals_sql($from, $to)
+{
+    list($from, $to) = company_invoice_period($from, $to);
+    return "schet.del='0' AND schet.shetold<>'' AND CONCAT(schet.y,'-',schet.m,'-',schet.d) BETWEEN '$from' AND '$to'";
+}
+
+function company_invoice_stage_status_sql($stage)
+{
+    $statuses = array(
+        'oplachen' => array(
+            "'' ,'1','2','3','4','6','7','16','19','20'",
+            "'' ,'35','37','38','39','40','41','42','43'",
+            "'' ,'44','45','47','48','49'",
+        ),
+        'ystanovka' => array("'17','18','161'", "'36'", "'50','51'"),
+        'naatk' => array("'21','65'", "'77'", "'52','53','60'"),
+        'vozvrat' => array("'23'", "'23'", "'12356'"),
+        'pereplata' => array("'12354'", "'12354'", "'12355'"),
+    );
+    list($common, $org22, $org24) = $statuses[$stage];
+    return "((COALESCE(uslugi.id,0) NOT IN (22,24) AND schet.status IN ($common))" .
+        " OR (uslugi.id=22 AND schet.status IN ($org22))" .
+        " OR (uslugi.id=24 AND schet.status IN ($org24)))";
+}
+
 function company_refusal_statistics_sql($organization, $type, $from, $to)
 {
     list($from, $to) = company_invoice_period($from, $to);
     $org = (int)$organization;
     $organizationSql = $org ? " AND produkti.parent=$org" : '';
-    $old = (string)$type === '2' ? "<>''" : "=''";
+    $old = $type === 'all' ? '' : ' AND schet.shetold'.((string)$type === '2' ? "<>''" : "=''");
     // price/priceks содержат итог счёта, повторённый в строках его тарифов.
     return "SELECT prichotk.id, prichotk.value, prichotk.col, COUNT(invoices.rand) AS coun, " .
         "COALESCE(SUM(invoices.price),0) AS kolsum, COALESCE(SUM(invoices.priceks),0) AS kolsumka " .
@@ -68,7 +93,7 @@ function company_refusal_statistics_sql($organization, $type, $from, $to)
         "MAX(CAST(NULLIF(schet.price,'') AS DECIMAL(18,2))) AS price, " .
         "MAX(CAST(NULLIF(schet.priceks,'') AS DECIMAL(18,2))) AS priceks " .
         "FROM schet JOIN produkti ON produkti.id=schet.produkt WHERE schet.del='0' AND schet.cher='1' " .
-        "AND schet.prichotk<>'0' AND schet.shetold$old AND " .
+        "AND schet.prichotk<>'0'$old AND " .
         "CONCAT(schet.y,'-',schet.m,'-',schet.d) BETWEEN '$from' AND '$to'$organizationSql " .
         "GROUP BY schet.rand) invoices ON invoices.reason=prichotk.id " .
         "GROUP BY prichotk.id, prichotk.value, prichotk.col ORDER BY prichotk.id";

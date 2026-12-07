@@ -370,6 +370,7 @@ if(isset($_POST['postprod'])){
 }
 
 $render_toha_search_in_top_nav = true;
+$render_toha_product_icons = true;
 include 'serchtoha.php';
 ?>
 <script>

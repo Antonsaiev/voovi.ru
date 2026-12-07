@@ -222,7 +222,8 @@ mysql_query($ogrnlico) or die(mysql_error($links));
     </div>
 </section>
 
-<div class="col-md-2 kartklient-actions">
+<div class="col-md-2">
+<div class="kartklient-actions">
 
 
 <div style="margin-bottom: 6px; padding: 0; " class="btn-group col-md-12 ">
@@ -423,6 +424,7 @@ font-weight: normal;
     });
 </script>
 
+</div>
 </div>
 
 	 <div class="col-md-10 kartklient-content">

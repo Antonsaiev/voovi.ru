@@ -32,5 +32,16 @@ if (getenv('DB_HOST')) {
     eval(substr($source,$start,$end-$start));
     $row=mysql_fetch_assoc(mysql_query("SELECT tipprod,datasert FROM schet WHERE rand='111'"));
     if ($row['tipprod']!=='Поставка' || $row['datasert']!=='2027-11-04') throw new RuntimeException('Date and default not saved together');
-    echo "Renewal date save: default persisted, legacy form preserved — OK\n";
+    mysql_query("UPDATE schet SET dataprod='2027-11-03' WHERE rand='111'");
+    $start=strpos($source,"if (\$_GET['tip'] === 'tipprod')");
+    $end=strpos($source,"if(\$_GET['tip'] == 'issetprod')",$start);
+    $_GET=array('tip'=>'tipprod','tel'=>'Сер/Пос','rand'=>'111');
+    eval(substr($source,$start,$end-$start));
+    $row=mysql_fetch_assoc(mysql_query("SELECT tipprod,dataprod,datasert FROM schet WHERE rand='111'"));
+    if ($row!==array('tipprod'=>'Сер/Пос','dataprod'=>'2027-11-03','datasert'=>'2027-11-04')) throw new RuntimeException('Changing type cleared existing dates');
+    $_GET['tel']='';
+    eval(substr($source,$start,$end-$start));
+    $row=mysql_fetch_assoc(mysql_query("SELECT tipprod,dataprod,datasert FROM schet WHERE rand='111'"));
+    if ($row!==array('tipprod'=>'','dataprod'=>'','datasert'=>'')) throw new RuntimeException('Clearing type did not clear both renewal dates');
+    echo "Renewal date save: default persisted, legacy form preserved, both dates cleared on reset — OK\n";
 }

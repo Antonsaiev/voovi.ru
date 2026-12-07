@@ -278,7 +278,7 @@ $pidkli = mysql_fetch_array($ridkli);
 $Qdelete = mysql_query("UPDATE `schet` SET `idkli` =  '".$pidkli['id']."' WHERE ogrn =".$row['ogrn']);
 if($row['url'] == "0"){
 }else{
-echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='img/ks.png'></a>";
+echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='/css/supplier-invoice.svg' width='20' height='20' alt='Счёт поставщика'></a>";
 }
 echo '</td></tr>';
 }
