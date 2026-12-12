@@ -207,6 +207,25 @@ try {
         $userdata = array('users_id'=>'3','users_hash'=>'fixture-user-hash','otdel'=>'A','filial'=>'1');
         $page = $argv[1] === '--other-worker' ? 'otherogrn.php' : 'myogrn.php';
         $newschetProductId = 1; $newschetClientId = 1; $schetFormScope = $page.':1:1';
+        require_once dirname(__DIR__).'/kontur_package_action.php';
+        $konturPackageAction = voovi_kontur_package_action($_GET);
+        $fromSavoirProducts = isset($_GET['from']) && $_GET['from'] === 'savoir-products' && (int)$_GET['tip'] === 12;
+        if ($fromSavoirProducts) {
+            require_once dirname(__DIR__).'/invoice_renewal.php';
+            $savoirProductsUrl = '/kartklient.php?id='.$newschetClientId.'&products=savoir';
+        }
+        if ($konturPackageAction) {
+            $schetFormScope .= ':'.implode(':', $konturPackageAction);
+            session_start();
+            register_shutdown_function(function() use ($konturPackageAction) {
+                $pending = isset($_SESSION['kontur_pending_package']) ? $_SESSION['kontur_pending_package'] : array();
+                foreach ($pending as $rand => $selection) {
+                    if ($selection === $konturPackageAction) {
+                        echo 'fixture-pending-package:'.$rand;
+                    }
+                }
+            });
+        }
         if (isset($_GET['rand'])) { $pestar = mysql_fetch_assoc(identity_test_query("SELECT * FROM schet WHERE rand='".mysql_real_escape_string($_GET['rand'])."' AND `del`='0' ORDER BY id LIMIT 1")); }
         require dirname(__DIR__).'/tarif_identity.php';
         require_once dirname(__DIR__).'/invoice_agency.php';
@@ -215,7 +234,8 @@ try {
         if (isset($_POST['submitsch'])) { identity_test_query("SET SESSION sql_mode=''"); }
         $nds = "'20'"; $zs = 1;
         $script = str_replace("'log/voovi.log'", "'/dev/null'", $script);
-        $start = strpos($script, "try {\nif(isset(\$_POST['submitsch'])){");
+        $start = $page === 'myogrn.php' ? strpos($script, 'function newschet_redirect_after_save(')
+            : strpos($script, "try {\nif(isset(\$_POST['submitsch'])){");
         $end = strpos($script, $page === 'myogrn.php' ? "\n\$depo = " : "\n?>\n<form", $start);
         identity_test_require($start !== false && $end !== false, 'Не найден реальный блок сохранения формы');
         $identityTestFinished = true;
@@ -229,6 +249,8 @@ try {
         $script = file_get_contents(dirname(__DIR__).'/otkazschet.php');
         // Исполняем реальный обработчик, сохранив выбранное тестовое подключение вместо conf.php.
         $script = str_replace(array("require 'conf.php';", "require_once 'schet_identity.php';"), '', $script);
+        // В eval __DIR__ указывал бы на tests, а обработчик подключает файлы из корня.
+        $script = str_replace('__DIR__', var_export(dirname(__DIR__), true), $script);
         $identityTestFinished = true;
         eval('?>'.$script);
         exit(0);

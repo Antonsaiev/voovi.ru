@@ -1673,6 +1673,36 @@
 .savoir-top-navbar .navbar-toggle .icon-bar{
 	background:#5b6b7b;
 }
+.savoir-top-navbar .header-search{
+	position:relative;
+	display:flex;
+	align-items:center;
+	gap:4px;
+	margin:5px 7px 0 0;
+}
+.header-search-mode{
+	display:inline-flex;
+	align-items:center;
+	justify-content:space-between;
+	gap:5px;
+	flex:0 0 110px;
+	height:32px;
+	padding:0 7px;
+	border:1px solid #ccd8e3;
+	border-radius:8px;
+	background:#f7fafc;
+	color:#263746;
+	font-size:12px;
+}
+.header-search-mode:hover,
+.header-search-mode[aria-pressed="true"]{
+	border-color:#a9c5db;
+	background:#eaf3fa;
+	color:#245c88;
+}
+.header-search-mode .glyphicon{
+	font-size:10px;
+}
 .savoir-top-navbar .serchtext{
 	height:32px;
 	margin-top:5px;
@@ -1704,6 +1734,21 @@
 .savoir-top-navbar #schetsubmit{
 	border-radius:8px 0 0 8px!important;
 }
+.savoir-top-navbar .header-search .serchtext{
+	width:clamp(142px, 16vw, 225px);
+	min-width:0;
+	margin:0;
+}
+.savoir-top-navbar .header-search #schetsubmit,
+.savoir-top-navbar .header-search button[name="serchsubmit"]{
+	margin:0 0 0 -4px!important;
+}
+.savoir-top-navbar .header-search #schetsubmit{
+	border-radius:0!important;
+}
+.savoir-top-navbar .header-search [hidden]{
+	display:none!important;
+}
 .savoir-top-navbar #serchog{
 	position:absolute;
 	z-index:1100;
@@ -1728,6 +1773,126 @@
 	content:"";
 	display:table;
 	clear:both;
+}
+.header-organization-result{
+	display:grid;
+	grid-template-columns:minmax(0, 1fr) auto;
+	align-items:center;
+	gap:0 4px;
+	padding:0 5px;
+	border-radius:6px;
+}
+.header-organization-result + .header-organization-result{
+	border-top:1px solid #edf2f6;
+}
+.header-organization-result:hover,
+.header-organization-result:focus-within{
+	background:#f2f7fb;
+}
+.header-organization-main{
+	display:block;
+	min-width:0;
+	padding:7px 4px;
+	color:#245c88;
+	font-size:13px;
+	line-height:1.35;
+}
+.header-organization-main strong{
+	display:block;
+	overflow-wrap:anywhere;
+}
+.header-organization-main:hover,
+.header-organization-main:focus{
+	color:#17445f;
+	text-decoration:none;
+}
+.header-organization-main:hover strong,
+.header-organization-main:focus strong{
+	text-decoration:underline;
+}
+.header-organization-details{
+	display:flex;
+	flex-wrap:wrap;
+	gap:2px 12px;
+	margin-top:3px;
+	color:#536b80;
+	font-size:11px;
+}
+.header-organization-details span{
+	white-space:nowrap;
+}
+.header-organization-action{
+	display:grid;
+	place-items:center;
+	width:30px;
+	height:30px;
+	padding:0;
+	border:0;
+	border-radius:5px;
+	background:transparent;
+	color:#536b80;
+	font-size:13px;
+}
+.header-organization-action:hover,
+.header-organization-action:focus,
+.header-organization-action[aria-expanded="true"]{
+	background:#e2edf6;
+	color:#245c88;
+	text-decoration:none;
+}
+.header-organization-services{
+	grid-column:1 / -1;
+	margin:0 4px 6px;
+	padding:3px 4px;
+	border-left:2px solid #d5e5f1;
+	list-style:none;
+	max-height:180px;
+	overflow:auto;
+}
+.header-organization-services button{
+	width:100%;
+	padding:6px 8px;
+	border:0;
+	border-radius:4px;
+	background:transparent;
+	color:#245c88;
+	font-size:12px;
+	text-align:left;
+}
+.header-organization-services button:hover,
+.header-organization-services button:focus{
+	background:#e2edf6;
+}
+.header-invoice-result{
+	display:grid;
+	grid-template-columns:minmax(85px, auto) minmax(0, 1fr) auto;
+	align-items:center;
+	gap:8px;
+	padding:7px 8px;
+	border-radius:5px;
+	color:#245c88;
+	font-size:13px;
+}
+.header-invoice-result:hover,
+.header-invoice-result:focus{
+	background:#eef4fa;
+	text-decoration:none;
+}
+.header-invoice-result span{
+	overflow:hidden;
+	color:#263746;
+	text-overflow:ellipsis;
+	white-space:nowrap;
+}
+.header-invoice-result small,
+.header-search-message{
+	color:#536b80;
+}
+.header-search-message{
+	padding:7px 8px;
+}
+.header-search-message p{
+	margin:0 0 4px;
 }
 .savoir-top-navbar #call_incoming,
 .savoir-top-navbar #call_outcoming{
@@ -1921,8 +2086,9 @@
 	.savoir-top-navbar .savoir-exit-link{
 		width:100%;
 	}
-	.savoir-top-navbar .serchtext{
-		width:calc(100% - 42px)!important;
+	.savoir-top-navbar .header-search .serchtext{
+		flex:1;
+		width:0;
 	}
 	.savoir-top-navbar .dropdown-menu{
 		position:static;
@@ -2880,12 +3046,6 @@ a.invoice-product-link:focus-visible{
 	flex:1 1 auto;
 	min-width:0;
 }
-.kartklient-section-title #yesnonep{
-	flex:0 0 auto;
-	margin:0!important;
-	float:none!important;
-	white-space:nowrap;
-}
 .kartklient-info-column .table{
 	width:100%!important;
 	margin:0!important;
@@ -3504,14 +3664,6 @@ body.kartklient-page.modal-open #allct{
 	.kartklient-section-title{
 		align-items:flex-start;
 		flex-wrap:wrap;
-	}
-	.kartklient-section-title #yesnonep{
-		display:flex!important;
-		align-items:center;
-		width:100%;
-		min-height:34px;
-		justify-content:center;
-		font-size:13px!important;
 	}
 	.kartklient-collapse-toggle{
 		width:100%;

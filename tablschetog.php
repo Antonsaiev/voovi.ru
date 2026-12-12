@@ -174,12 +174,19 @@ if ($showAll || $_GET['tip'] === "2")
 }
 if ($showAll || $_GET['tip'] === '1') {
     $primaryWhere = "schet.del='0' AND schet.shetold='' AND CONCAT(schet.y,'-',schet.m,'-',schet.d) BETWEEN '$ds' AND '$df'";
-    $rPrimary = mysql_query("SELECT schet.ns FROM schet LEFT JOIN produkti ON schet.produkt=produkti.id LEFT JOIN uslugi ON produkti.parent=uslugi.id WHERE $uslugiogrn $primaryWhere GROUP BY schet.ns");
+    $missingRenewalHaving = company_invoice_missing_renewal_having_sql();
+    $primaryList = "SELECT schet.ns FROM schet LEFT JOIN produkti ON schet.produkt=produkti.id LEFT JOIN uslugi ON produkti.parent=uslugi.id WHERE $uslugiogrn $primaryWhere GROUP BY schet.ns";
+    $rPrimary = mysql_query($primaryList);
     $resallschet = mysql_num_rows($rPrimary);
+    $rMissingRenewal = mysql_query($primaryList.$missingRenewalHaving);
+    $resMissingRenewal = mysql_num_rows($rMissingRenewal);
     if ($showAll) {
         $renewalWhere = company_issued_renewals_sql($ds, $df);
-        $rRenewals = mysql_query("SELECT schet.rand FROM schet LEFT JOIN produkti ON schet.produkt=produkti.id LEFT JOIN uslugi ON produkti.parent=uslugi.id WHERE $uslugiogrn $renewalWhere GROUP BY schet.rand");
+        $renewalList = "SELECT schet.rand FROM schet LEFT JOIN produkti ON schet.produkt=produkti.id LEFT JOIN uslugi ON produkti.parent=uslugi.id WHERE $uslugiogrn $renewalWhere GROUP BY schet.rand";
+        $rRenewals = mysql_query($renewalList);
         $resallschet += mysql_num_rows($rRenewals);
+        $rMissingRenewal = mysql_query($renewalList.$missingRenewalHaving);
+        $resMissingRenewal += mysql_num_rows($rMissingRenewal);
     }
 } elseif ($_GET['tip'] === '2') {
     $openRenewalsWhere = company_open_renewals_sql($ds, $df);
@@ -200,11 +207,13 @@ $categories = array(
     array('tipcher', 'cher', 'Черновик', $rescher),
     array('tipvoz', 'vozvrat', 'Возврат', $resvoz),
     array('tippere', 'pereplata', 'Переплата', $respere),
-    array('tipallschet', 'schetall', 'Все счета', $resallschet),
 );
 if ($_GET['tip'] === '2') {
     array_unshift($categories, array('tipp', 'prod', 'Продления', $res));
+} else {
+    $categories[] = array('tipmissingrenewal', 'missing_renewal', 'Продление не указано', $resMissingRenewal);
 }
+$categories[] = array('tipallschet', 'schetall', 'Все счета', $resallschet);
 $detailFilters = array(
     'na' => $manf,
     'ogr' => $_GET['ogrn'],
@@ -225,6 +234,7 @@ $renewalMonths = array('nay' => $year, 'naf' => $manfs, 'nayf' => $years);
 $categoryFilters = array(
     'prod' => $renewalMonths + array('ms' => $ds, 'mf' => $df),
     'schetall' => $renewalMonths + $monthFilters,
+    'missing_renewal' => $renewalMonths + $monthFilters,
 );
 ?>
 <div class="company-invoice-categories" role="group" aria-label="Категории счетов">

@@ -1,0 +1,91 @@
+.invoice-number-cell {
+    white-space: nowrap;
+}
+.invoice-number-line {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) 24px;
+    align-items: center;
+    gap: 6px;
+}
+.invoice-number-copy {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #536b80;
+}
+.invoice-number-copy:hover,
+.invoice-number-copy:focus-visible {
+    background: #e6eef6;
+    color: #245c88;
+}
+.invoice-number-copy-icon {
+    position: relative;
+    width: 14px;
+    height: 14px;
+}
+.invoice-number-copy-icon::before,
+.invoice-number-copy-icon::after {
+    position: absolute;
+    width: 8px;
+    height: 10px;
+    border: 1px solid currentColor;
+    border-radius: 2px;
+    content: "";
+}
+.invoice-number-copy-icon::before {
+    top: 0;
+    left: 5px;
+    border-bottom: 0;
+    border-left: 0;
+}
+.invoice-number-copy-icon::after {
+    top: 3px;
+    left: 2px;
+}
+.invoice-number-copy.is-copied {
+    color: #267440;
+}
+.invoice-number-copy.is-copied .invoice-number-copy-icon::before {
+    content: none;
+}
+.invoice-number-copy.is-copied .invoice-number-copy-icon::after {
+    top: 2px;
+    left: 4px;
+    width: 5px;
+    border-width: 0 1.5px 1.5px 0;
+    border-radius: 0;
+    transform: rotate(45deg);
+}
+.invoice-number-copy[data-copy-feedback]::after {
+    position: absolute;
+    z-index: 3;
+    right: 0;
+    bottom: calc(100% + 2px);
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: #244b36;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+    pointer-events: none;
+    content: attr(data-copy-feedback);
+    animation: invoice-number-copy-feedback 150ms ease-out both;
+}
+.invoice-number-copy:not(.is-copied)[data-copy-feedback]::after {
+    background: #823825;
+}
+@keyframes invoice-number-copy-feedback {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .invoice-number-copy[data-copy-feedback]::after { animation: none; }
+}

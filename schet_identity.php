@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__.'/company_invoice_filters.php';
+
 // Только сообщения этой ошибки разрешено показывать пользователю.
 class VooviSchetException extends RuntimeException {}
 
@@ -317,14 +319,32 @@ function voovi_copy_schet_related_data($sourceRand, $targetRand, $source)
     voovi_schet_query('INSERT INTO document_data (`'.implode('`,`', $fields).'`) VALUES ('.implode(',', $values).')');
 }
 
-function voovi_schet_previous_rand($number)
+function voovi_schet_previous_rand($number, $clientId, $productId, $fromSavoirProducts = false)
 {
+    if (!is_string($number)) { throw new VooviSchetException('Укажите номер предыдущего счёта.'); }
     if ($number === '' || $number === '0') { return null; }
-    $rows = voovi_schet_query("SELECT DISTINCT rand FROM schet WHERE ns='".mysql_real_escape_string($number)."' AND `del`='0'");
-    if (mysql_num_rows($rows) !== 1) { throw new VooviSchetException('Предыдущий счёт не найден или его номер неоднозначен.'); }
-    $row = mysql_fetch_assoc($rows);
-    voovi_schet_stored_number($row['rand']);
-    return $row['rand'];
+    $lock = empty($GLOBALS['voovi_schet_transaction']) ? '' : ' FOR UPDATE';
+    $refusalSql = $fromSavoirProducts ? company_savoir_renewal_source_blocked_sql() : company_invoice_refusal_sql();
+    $rows = voovi_schet_query("SELECT rand, idkli, produkt, CASE WHEN ".$refusalSql." THEN 1 ELSE 0 END AS refused
+        FROM schet WHERE ns='".mysql_real_escape_string($number)."' AND `del`='0'".$lock);
+    $rand = null;
+    $matches = false;
+    while ($row = mysql_fetch_assoc($rows)) {
+        if ($rand !== null && $rand !== $row['rand']) {
+            throw new VooviSchetException('Номер предыдущего счёта неоднозначен.');
+        }
+        $rand = $row['rand'];
+        if ((int)$row['refused'] === 1) {
+            throw new VooviSchetException('По этому счёту оформлен отказ. Выберите другой счёт для продления.');
+        }
+        if ((int)$row['idkli'] === (int)$clientId && (int)$row['produkt'] === (int)$productId) {
+            $matches = true;
+        }
+    }
+    if ($rand === null) { throw new VooviSchetException('Предыдущий счёт не найден.'); }
+    if (!$matches) { throw new VooviSchetException('Предыдущий счёт не относится к выбранному клиенту и услуге.'); }
+    voovi_schet_stored_number($rand);
+    return $rand;
 }
 
 

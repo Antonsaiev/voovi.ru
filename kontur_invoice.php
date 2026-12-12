@@ -20,6 +20,7 @@ if (empty($_SESSION['kontur_csrf'])) {
     $_SESSION['kontur_csrf'] = bin2hex(openssl_random_pseudo_bytes(32));
 }
 $csrf = $_SESSION['kontur_csrf'];
+$pendingPackageAction = isset($_SESSION['kontur_pending_package'][$rand]) ? $_SESSION['kontur_pending_package'][$rand] : array();
 session_write_close();
 $back = '/kartklient.php?'.http_build_query(array('id' => $invoice['idkli']));
 $invoiceCard = '/komnete.php?'.http_build_query(array(
@@ -32,7 +33,8 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Счёт Контура · Voovi</title><link rel="stylesheet" href="/css/kontur-invoice.css?v=18"><link rel="stylesheet" href="/css/kontur-documents.css?v=3">
 <?php voovi_agency_assets(); ?></head>
-<body><main id="kontur-app" data-inn="<?php echo kontur_h($invoice['inn']); ?>" data-rand="<?php echo kontur_h($rand); ?>" data-csrf="<?php echo kontur_h($csrf); ?>">
+<body><main id="kontur-app" data-inn="<?php echo kontur_h($invoice['inn']); ?>" data-rand="<?php echo kontur_h($rand); ?>" data-csrf="<?php echo kontur_h($csrf); ?>"
+    data-package-action="<?php echo kontur_h(json_encode($pendingPackageAction)); ?>">
 <header>
     <nav class="kontur-header-links" aria-label="Навигация Voovi">
         <a href="<?php echo kontur_h($back); ?>">← Карточка клиента</a>
@@ -42,6 +44,7 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 </header>
 <div class="title"><p class="eyebrow">СЧЁТ КОНТУРА</p><h1>Счёт Контура</h1><p><?php echo kontur_h($invoice['name']); ?> · ИНН <?php echo kontur_h($invoice['inn']); ?></p><p class="muted">Счёт Voovi № <?php echo kontur_h($invoice['ns']); ?></p></div>
 <div id="message" role="status" aria-live="polite"></div>
+<p id="package-action-summary" class="card" hidden></p>
 <section id="result" class="card" data-kontur-controls hidden></section>
 <section class="card manual-link" id="manual-link" data-kontur-controls>
 <details id="manual-details"><summary>Присоединить существующий счёт Контура</summary>
@@ -81,4 +84,4 @@ $invoiceCard = '/komnete.php?'.http_build_query(array(
 <div id="kontur-agency">
     <?php if ($showAgency) { voovi_agency_render_standalone($invoice['rand'], $invoice, $user, $agency); } ?>
 </div>
-</main><script src="/js/kontur-form-core.js?v=14" defer></script><script src="/js/kontur-documents.js?v=5" defer></script><script src="/js/kontur-invoice.js?v=37" defer></script></body></html>
+</main><script src="/js/kontur-form-core.js?v=16" defer></script><script src="/js/kontur-documents.js?v=5" defer></script><script src="/js/kontur-invoice.js?v=39" defer></script></body></html>

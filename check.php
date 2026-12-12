@@ -417,8 +417,7 @@ $fullName = short_name($userdata);
             overflow: visible !important;
             text-overflow: clip !important;
         }
-        .company-table-pane .schet-table th:nth-last-child(-n+3),
-        .company-table-pane .schet-table td:nth-last-child(-n+3),
+        .company-table-pane .schet-table .company-invoice-actions-cell,
         .company-table-pane .schet-table th:first-child,
         .company-table-pane .schet-table td:first-child {
             width: 30px !important;

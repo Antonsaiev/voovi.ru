@@ -182,6 +182,43 @@ if (in_array(isset($_GET['tip']) ? $_GET['tip'] : '', array('dataprod','datasert
         http_response_code(400); exit('Некорректный тип продления');
     }
     $renewalTypeSql = ", `tipprod`='".mysql_real_escape_string($_GET['renewal_type'])."'";
+
+    if (isset($_GET['renewal_expected'])) {
+        $date = isset($_GET['tel']) ? $_GET['tel'] : null;
+        $expected = is_string($_GET['renewal_expected']) ? json_decode($_GET['renewal_expected'], true) : null;
+        $rand = isset($_GET['rand']) ? $_GET['rand'] : null;
+        if (!is_string($rand) || !preg_match('/^[0-9]{1,366}$/D', $rand) ||
+            !is_string($date) || ($date !== '' && (!preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/D', $date, $parts) ||
+                !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1]))) ||
+            !is_array($expected) || !$expected) {
+            http_response_code(400); exit('Некорректная дата продления');
+        }
+
+        $lockName = 'voovi.renewal.'.substr(hash('sha256', $rand), 0, 48);
+        $lock = mysql_query("SELECT GET_LOCK('$lockName', 5)");
+        if (!$lock || (int)mysql_result($lock, 0) !== 1) {
+            http_response_code(503); exit('Не удалось сохранить дату продления');
+        }
+        // Блокировка сохраняется до завершения запроса, включая обновление списка продлений.
+        $safeRand = mysql_real_escape_string($rand);
+        $column = $_GET['tip'] === 'dataprod' ? 'dataprod' : 'datasert';
+        $previousDates = mysql_query("SELECT DISTINCT `$column`, tipprod FROM schet WHERE rand='$safeRand' AND del='0'");
+        if (!$previousDates || mysql_num_rows($previousDates) === 0) {
+            http_response_code(404); exit('Счёт не найден');
+        }
+        $needsUpdate = false;
+        while ($row = mysql_fetch_assoc($previousDates)) {
+            $stored = (string)$row[$column];
+            if ($stored === '0000-00-00') $stored = '';
+            if ($stored !== $date && !in_array($stored, $expected, true)) {
+                http_response_code(409); exit('Дата продления уже изменилась');
+            }
+            if ($stored !== $date || $row['tipprod'] !== $_GET['renewal_type']) $needsUpdate = true;
+        }
+        if (!$needsUpdate) {
+            http_response_code(204); exit;
+        }
+    }
 }
 
 if($_GET['tip'] == 'dataprod'){

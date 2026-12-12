@@ -28,6 +28,8 @@ header('X-Accel-Buffering: no');
 <title></title>
 <meta http-equiv="content-type" content="text/html" charset="utf-8" />
 <link href="css/bootstrap.min.css" rel="stylesheet">
+<link href="/css/invoice-number-copy.css" rel="stylesheet">
+<script src="/js/invoice-number-copy.js" defer></script>
 <!--<link rel="stylesheet" type="text/css" href="css/normalize.css" />
 <link rel="stylesheet" type="text/css" href="css/demo.css" />
 <link rel="stylesheet" type="text/css" href="css/component.css" /> -->
@@ -604,7 +606,16 @@ $groupi="schet.gr = '".mysql_real_escape_string($_GET['groupi'])."'";
 }}else{
 $groupi=$tohaSearchValue === "" ? "schet.inn != ''" : "1=1";
 }
-if($tohaSearchValue !== ""){
+if ($tohaSearchValue !== "" && isset($_GET['invoice_number']) && $_GET['invoice_number'] === '1') {
+    require_once __DIR__.'/invoice_number_search.php';
+    $invoiceTerm = voovi_invoice_search_term($tohaSearchValue);
+    if (mb_strlen($invoiceTerm, 'UTF-8') >= 3 && mb_strlen($invoiceTerm, 'UTF-8') <= 100) {
+        $invoicePattern = '%'.voovi_invoice_search_literal($invoiceTerm).'%';
+        $tohaSearchWhere = 'AND '.voovi_invoice_search_match_sql('schet', 'LIKE', $invoicePattern);
+    } else {
+        $tohaSearchWhere = 'AND 1=0';
+    }
+} elseif($tohaSearchValue !== ""){
     $tohaSearchEscaped = mysql_real_escape_string($tohaSearchValue);
     $tohaSearchCompact = mysql_real_escape_string(preg_replace('/\s+/', '', $tohaSearchValue));
     $tohaSearchWhere = "AND (
@@ -778,6 +789,7 @@ if($tohaSearchValue !== ""){
 }
 
 ?>
+<div id="invoice-number-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
 <div class="toha-table-shell">
 <table class="table tablehover rowclick toha-schet-table" id="rowclick2">
 <thead>
@@ -804,6 +816,7 @@ if($tohaSearchValue !== ""){
 </thead>
 <tbody id="contentArea" class="clusterize-content">
 <?php $iz = 1;
+$render_toha_invoice_copy = true;
 $query = mysql_query("SELECT DISTINCT 
 
 schet.ns,schet.status,kolichschet,d,m,y,nomerschet,otl3,nomerschetks,ogrn,prodlen,generac,schet.name,lico,doljenop,rand,otdel,filial,god,nomerdog,schet.data,produkt,price,schet.kto,inn,kpp,idkli,goroddd,akt_date,otk,cher,ust_sert,krossprod,

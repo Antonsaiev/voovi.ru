@@ -1,0 +1,188 @@
+#kartklientProposalsTitle { scroll-margin-top: 64px; }
+.product-proposals-empty {
+    margin: 0;
+    padding: 14px 0;
+    color: #53687c;
+}
+.product-proposals-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.product-proposal {
+    padding: 12px 0;
+    color: #24374a;
+}
+.product-proposal + .product-proposal {
+    border-top: 1px solid #dfe7ef;
+}
+.product-proposal-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 5px 12px;
+}
+#kartklientProposals .product-proposal-heading h4 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    font-weight: 600;
+}
+.product-proposal-heading h4 img { display: block; }
+.product-proposal-date {
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #edf4fa;
+    color: #194879;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.product-proposal-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px 22px;
+    margin: 8px 0;
+}
+.product-proposal-fields dt,
+.product-proposal-note span {
+    color: #53687c;
+    font-size: 12px;
+}
+.product-proposal-fields dt { font-weight: 400; }
+.product-proposal-fields dd { margin: 1px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.product-proposal-note {
+    padding: 7px 10px;
+    border-left: 2px solid #cadbeb;
+    background: #f7fafc;
+}
+.product-proposal-note p {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+.product-proposal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+#kartklientProposals .product-proposal-actions .btn {
+    padding: 3px 8px;
+    border: 1px solid #d5e0ec;
+    border-radius: 5px;
+    background: #fff;
+    color: #194879;
+    box-shadow: none;
+}
+#kartklientProposals .product-proposal-actions .btn:hover,
+#kartklientProposals .product-proposal-actions [data-proposal-dialog] {
+    background: #edf4fa;
+}
+#kartklientProposals [hidden] { display: none !important; }
+#productProposalDialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(570px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    padding: 0;
+    border: 1px solid #dfe7ef;
+    border-radius: 8px;
+    color: #24374a;
+}
+.product-proposal-dialog::backdrop { background: rgb(26 39 55 / 48%); }
+.product-proposal-dialog header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    border-bottom: 1px solid #dfe7ef;
+}
+.product-proposal-dialog header h4 { margin: 0; padding: 0; border: 0; font-size: 16px; font-weight: 600; }
+.product-proposal-close {
+    flex: 0 0 32px;
+    min-height: 32px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    font-size: 24px;
+    line-height: 1;
+}
+.product-proposal-close:hover { background: #edf4fa; }
+.product-proposal-dialog iframe {
+    display: block;
+    width: 100%;
+    height: min(410px, calc(100vh - 86px));
+    border: 0;
+}
+.product-proposal .btn:focus-visible,
+.product-proposal-close:focus-visible {
+    outline: 2px solid #287794;
+    outline-offset: 2px;
+}
+.product-proposal-editor {
+    padding: 14px;
+    background: #fff;
+    color: #24374a;
+}
+.product-proposal-editor-product {
+    margin-bottom: 12px;
+    font-weight: 600;
+}
+.product-proposal-editor textarea { resize: vertical; }
+.proposal-editor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    gap: 0 12px;
+}
+.proposal-editor-form .help-block { margin: 0 0 12px; }
+.proposal-editor-form > .btn-primary { display: block; margin-left: auto; border-radius: 5px; }
+.proposal-editor-form details summary { cursor: pointer; color: #194879; }
+.proposal-reminder-check { display: block; margin-top: 8px; font-weight: 400; }
+.product-proposal-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid #dfe7ef;
+}
+#kartklientProposals .product-proposal-toolbar .kontur-package-tabs { margin: 0; gap: 4px; border: 0; }
+#kartklientProposals .kontur-package-tab { color: #53687c; }
+#kartklientProposals .kontur-package-tab[aria-selected="true"] { border-color: #194879; color: #194879; }
+.product-proposal-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 2px;
+    padding: 1px 5px;
+    border-radius: 9px;
+    background: #edf4fa;
+    text-align: center;
+    font-size: 11px;
+}
+#kartklientProposals .product-proposal-add {
+    padding: 5px 9px;
+    border: 1px solid #194879;
+    border-radius: 5px;
+    background: #194879;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+}
+#kartklientProposals .product-proposal-add:hover { background: #123b68; }
+.product-proposal-add span { margin-right: 3px; font-size: 15px; line-height: 1; }
+.product-proposal-actions form { margin: 0; }
+#kartklientProposals :is(.kontur-package-tab, .product-proposal-add):focus-visible {
+    outline: 2px solid #287794;
+    outline-offset: 2px;
+}

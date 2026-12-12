@@ -22,6 +22,9 @@ else
 }
 
 include 'invoice_action.php';
+require_once __DIR__.'/header/organization_search_layout.php';
+require_once __DIR__.'/invoice_renewal.php';
+require_once __DIR__.'/product_icon.php';
 
 if (!function_exists('kartklient_h')) {
     function kartklient_h($value) {
@@ -47,6 +50,7 @@ if (!function_exists('kartklient_mark_class')) {
 		$q = "SELECT * FROM ogrn WHERE id =$_GET[id]";
 		$result = mysql_query($q);
 		$person = mysql_fetch_array($result);
+$openSavoirProducts = isset($_GET['products']) && $_GET['products'] === 'savoir';
 
 
 
@@ -166,6 +170,266 @@ $type_company = array(
 	<meta http-equiv="Content-Style-Type" content="text/css" />
 	<meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/invoice-number-copy.css" rel="stylesheet">
+    <link href="/css/company-invoice-actions-trigger.css" rel="stylesheet">
+    <link href="/css/client-product-proposals.css?v=5" rel="stylesheet">
+    <style>
+        #kontur-client-packages, #kontur-package-dialog, #savoir-client-periods {
+            --package-accent: #186550;
+            --package-accent-hover: #11523f;
+            --package-border: #b7d4cb;
+            --package-ink: #203d35;
+            --package-muted: #607181;
+            --package-muted-bg: #f5f7f9;
+        }
+        #kontur-client-packages { margin-bottom: 16px; }
+        #kontur-client-packages [hidden], #kontur-package-dialog [hidden] { display: none !important; }
+        #kontur-client-packages tbody td { vertical-align: middle; }
+        #kontur-client-packages .kontur-package-muted > td {
+            color: var(--package-muted);
+            background: var(--package-muted-bg);
+        }
+        #kontur-client-packages .kontur-package-date { white-space: nowrap; }
+        .kontur-package-renewed {
+            display: inline-grid;
+            place-items: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: #e7f2ed;
+            color: #186550;
+            vertical-align: middle;
+        }
+        .kontur-package-renewed .glyphicon-ok { top: 0; font-size: 14px; }
+        .kontur-package-renewed:focus-visible { outline: 2px solid #287794; outline-offset: 2px; }
+        .kontur-package-renewed + .company-invoice-actions-trigger { margin-left: 4px; }
+        #kontur-client-packages .kontur-package-actions {
+            width: 1%;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .kontur-package-loading-row td { height: 40px; }
+        .kontur-package-loading-row span {
+            display: block;
+            width: 78%;
+            height: 12px;
+            border-radius: 5px;
+            background: linear-gradient(100deg, #dce8e4 30%, #f3f8f6 50%, #dce8e4 70%);
+            background-size: 220% 100%;
+            animation: kontur-package-loading 1.35s linear infinite;
+        }
+        .kontur-package-loading-row:nth-child(even) span { width: 58%; }
+        .kontur-package-loading-row td:last-child span {
+            width: 24px;
+            height: 20px;
+            margin-inline: auto;
+        }
+        @keyframes kontur-package-loading {
+            from { background-position: 100% 0; }
+            to { background-position: 0 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .kontur-package-loading-row span { animation: none; background: #dce8e4; }
+        }
+        #kontur-package-dialog select,
+        .kontur-service-trigger {
+            min-height: 34px;
+            padding: 6px 10px;
+            border: 1px solid var(--package-border);
+            border-radius: 6px;
+            font-size: 13px;
+            line-height: 20px;
+            width: 100%;
+            min-width: 0;
+            color: var(--package-ink);
+            background: #fff;
+        }
+        #kontur-package-dialog {
+            width: min(460px, calc(100vw - 28px));
+            max-height: calc(100vh - 28px);
+            padding: 0;
+            border: 1px solid #dfe7ef;
+            border-radius: 12px;
+            color: #233645;
+            background: #fff;
+            box-shadow: 0 16px 48px rgba(24, 38, 52, .22);
+        }
+        #kontur-package-dialog::backdrop { background: rgba(24, 38, 52, .44); }
+        .kontur-dialog-content { padding: clamp(16px, 5vw, 24px); }
+        .kontur-dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .kontur-dialog-header h2 { margin: 0; font-size: 21px; line-height: 1.3; }
+        .kontur-dialog-close {
+            border: 0;
+            border-radius: 6px;
+            background: #f0f3f5;
+            color: #39505f;
+            width: 32px;
+            height: 32px;
+            flex: 0 0 32px;
+            font-size: 22px;
+            line-height: 1;
+        }
+        .kontur-dialog-close:hover { background: #e4eaee; }
+        .kontur-dialog-package {
+            margin: 14px 0 18px;
+            padding: 10px 12px;
+            border-left: 3px solid var(--package-border);
+            border-radius: 4px;
+            background: #f3f7f6;
+        }
+        .kontur-dialog-package p { margin: 2px 0 0; color: var(--package-muted); }
+        .kontur-dialog-field { margin: 0 0 14px; }
+        .kontur-dialog-field label { display: block; margin-bottom: 5px; }
+        #kontur-package-dialog select,
+        .kontur-service-trigger { min-height: 40px; }
+        #kontur-package-dialog #kontur-dialog-action {
+            -webkit-appearance: none;
+            appearance: none;
+            padding-right: 36px;
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23526875' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 16px 16px no-repeat;
+        }
+        @media (forced-colors: active) {
+            #kontur-package-dialog #kontur-dialog-action {
+                appearance: auto;
+                padding-right: 10px;
+                background-image: none;
+            }
+        }
+        .kontur-service-trigger,
+        .kontur-service-option,
+        .kontur-service-value { display: flex; align-items: center; gap: 8px; text-align: left; }
+        .kontur-service-trigger { justify-content: space-between; }
+        .kontur-service-popup {
+            margin-top: 4px;
+            padding: 4px;
+            border: 1px solid var(--package-border);
+            border-radius: 6px;
+        }
+        .kontur-service-search {
+            width: 100%;
+            min-height: 36px;
+            margin-bottom: 4px;
+            padding: 6px 8px;
+            border: 1px solid var(--package-border);
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .kontur-service-list { max-height: min(230px, 30vh); overflow-y: auto; }
+        .kontur-service-empty { margin: 0; padding: 6px 8px; color: var(--package-muted); }
+        .kontur-service-option {
+            width: 100%;
+            min-height: 36px;
+            padding: 5px 8px;
+            border: 0;
+            border-radius: 4px;
+            background: #fff;
+            color: inherit;
+        }
+        .kontur-service-option[aria-selected="true"],
+        .kontur-service-option:hover,
+        .kontur-service-option:focus { background: #eef5f3; }
+        .kontur-service-option:focus-visible { outline: 2px solid #287794; outline-offset: -2px; }
+        .kontur-service-icon {
+            display: block;
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            object-fit: contain;
+        }
+        .kontur-service-icon.is-sprite { background: url('/img/product_icons_20x20.png') 0 -300px no-repeat; }
+        .kontur-dialog-field:last-child { margin-bottom: 0; }
+        .kartklient-products-toggle {
+            border: 0;
+            padding: 0;
+            background: transparent;
+            font: inherit;
+            text-align: left;
+        }
+        .kartklient-products-toggle[aria-expanded="true"] .glyphicon { transform: rotate(180deg); }
+        .kartklient-product-tabs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 3px;
+            padding: 3px;
+            margin-bottom: 12px;
+            border: 1px solid #dfe7ef;
+            border-radius: 7px;
+            background: #edf2f7;
+        }
+        .kartklient-product-tab {
+            min-height: 34px;
+            padding: 4px 14px;
+            border: 0;
+            border-radius: 4px;
+            color: #435773;
+            background: transparent;
+            font-weight: 600;
+        }
+        .kartklient-product-tab:hover { color: #195cac; }
+        .kartklient-product-tab[aria-selected="true"] {
+            color: #194879;
+            background: #fff;
+            box-shadow: 0 1px 3px rgb(35 52 75 / 14%);
+        }
+        .kartklient-period-tabs .kartklient-product-tab {
+            min-height: 30px;
+            font-size: 13px;
+        }
+        #kartklientProductsCollapse > [hidden] { display: none !important; }
+        .kontur-package-tabs {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #dfe7ef;
+        }
+        .kontur-package-tab {
+            min-height: 36px;
+            padding: 5px 8px;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            color: var(--package-muted);
+            background: transparent;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .kontur-package-tab[aria-selected="true"] {
+            border-bottom-color: var(--package-accent);
+            color: var(--package-accent);
+        }
+        .kontur-package-tab:hover { color: var(--package-accent-hover); }
+        .kontur-package-empty { padding: 8px 0; color: var(--package-muted); }
+        #savoir-client-periods [hidden] { display: none !important; }
+        #kontur-client-packages > h4,
+        #savoir-client-periods > h4 { margin: 0 0 8px; }
+        .savoir-period-table { margin-bottom: 12px; }
+        .savoir-period-table > tbody > tr > td { vertical-align: middle; }
+        .savoir-period-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+        .savoir-period-invoice { display: inline-block; margin-top: 3px; font-size: 12px; }
+        .savoir-period-date { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+        .savoir-period-type { display: flex; flex: none; }
+        .savoir-period-date + .savoir-period-date { margin-top: 4px; }
+        .savoir-period-note { color: var(--package-muted); font-size: 12px; }
+        .savoir-period-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+        .savoir-period-state .kontur-package-renewed { flex: 0 0 28px; }
+        .savoir-period-refused {
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #fcf0e2;
+            color: #854619;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: help;
+        }
+        .savoir-period-next { font-size: 12px; }
+        #kontur-client-packages button:not(.company-invoice-actions-trigger):focus-visible,
+        #kontur-package-dialog :is(button, select, input):focus-visible,
+        .kartklient-products-toggle:focus-visible,
+        .kartklient-product-tab:focus-visible {
+            outline: 2px solid #287794;
+            outline-offset: 2px;
+        }
+    </style>
+    <script src="/js/invoice-number-copy.js" defer></script>
 		<script type="text/javascript" src="/js/jquery-1.11.0.min.js?v=kartklient-local"></script>
 	<script type="text/javascript"src="js/script.js" defer></script>
 <link rel="shortcut icon" href="/favicon.ico">
@@ -694,247 +958,108 @@ echo '<script type="text/javascript">
 	 <div class="col-md-6">
 
 		<div class="col-md-12 kartklient-card kartklient-products-card">
-	 <h3 class="headerh3 kartklient-section-title kartklient-collapse-heading collapsed" id="blheader4" role="button" tabindex="0" data-toggle="collapse" data-target="#kartklientProductsCollapse" aria-expanded="false" aria-controls="kartklientProductsCollapse">
-		 <span class="kartklient-collapse-toggle">
-			 <span>Карта продуктов</span>
-			 <span class="glyphicon glyphicon-chevron-down" aria-hidden="true"></span>
-		 </span>
-		 <a onclick="event.stopPropagation(); yesnonep();" id="yesnonep" class="btn btn-info btn-xs" style="font-size: 14px;float: right;margin-top: 0px;margin-left: 10px;">Показать все продукты <span class="glyphicon glyphicon-tags" aria-hidden="true"></span></a>
-	 </h3>
+     <h3 class="headerh3 kartklient-section-title">
+         <button type="button" class="kartklient-collapse-toggle kartklient-products-toggle<?php if (!$openSavoirProducts) echo ' collapsed'; ?>"
+             id="blheader4" data-toggle="collapse" data-target="#kartklientProductsCollapse"
+             aria-expanded="<?php echo $openSavoirProducts ? 'true' : 'false'; ?>" aria-controls="kartklientProductsCollapse">
+             <span>Карта продуктов</span>
+             <span class="glyphicon glyphicon-chevron-down" aria-hidden="true"></span>
+         </button>
+     </h3>
 
-<div id="kartklientProductsCollapse" class="collapse kartklient-collapse-body">
-<div id="contaicallp"></div>
-									<script type="text/javascript">
+<div id="kartklientProductsCollapse" class="collapse kartklient-collapse-body<?php if ($openSavoirProducts) echo ' in'; ?>"
+    aria-expanded="<?php echo $openSavoirProducts ? 'true' : 'false'; ?>">
+    <div id="kartklientProductTabs" class="kartklient-product-tabs" role="tablist" aria-labelledby="blheader4">
+        <button type="button" class="kartklient-product-tab" role="tab" id="kartklient-tab-kontur"
+                aria-controls="kartklient-panel-kontur" aria-selected="<?php echo $openSavoirProducts ? 'false' : 'true'; ?>"
+                tabindex="<?php echo $openSavoirProducts ? '-1' : '0'; ?>">Контур</button>
+        <button type="button" class="kartklient-product-tab" role="tab" id="kartklient-tab-savoir"
+                aria-controls="kartklient-panel-savoir" aria-selected="<?php echo $openSavoirProducts ? 'true' : 'false'; ?>"
+                tabindex="<?php echo $openSavoirProducts ? '0' : '-1'; ?>">Savoir</button>
+    </div>
 
-									function yesnonep()
-									{
-										var c = document.getElementById("contaicallp");
-										var d = document.createElement("iframe");
-										var t = document.createTextNode("<p>Закрыть окно</p>");
-										c.appendChild(t);
-										c.appendChild(d);
-										d.src = "<?php echo VOOVI_MAIN_URL; ?>/kliprodpage.php?id=<?php echo $_GET['id'];?>";
-										d.width = "900px";
-										d.height = "450px";
-										d.className = "iframestyle";
-										d.Name = "f2";
-										document.getElementById("contaicallp").className = "contaidivcall";
-										// d.style.minWidth = "200px";
-									}
-									$(document).ready(function(){
-										$("#contaicallp").click(function(){
-											$("#contaicallp").empty();
-											document.getElementById("contaicallp").className = "";
-											 document.location.href = "/kartklient.php?id=<?php echo $_GET['id'];?>";
-										});
-									});
-									</script>
+<div id="kartklient-panel-kontur" role="tabpanel" aria-labelledby="kartklient-tab-kontur" tabindex="0"<?php if ($openSavoirProducts) echo ' hidden'; ?>>
+<section id="kontur-client-packages" aria-labelledby="kontur-client-packages-title"
+    data-client="<?php echo (int)$person['id']; ?>"
+    data-today="<?php echo date('Y-m-d'); ?>"
+    data-inn="<?php echo kartklient_h($person['inn']); ?>"
+    data-kpp="<?php echo kartklient_h($person['kpp']); ?>"
+    data-ogrn="<?php echo kartklient_h($person['ogrn']); ?>">
+    <h4 id="kontur-client-packages-title">Пакеты Контура</h4>
+    <?php $productPeriodTabs = array('current' => 'Актуальные', 'expired' => 'Истёкшие'); ?>
+    <div class="kartklient-product-tabs kartklient-period-tabs" role="tablist" aria-labelledby="kontur-client-packages-title">
+        <?php foreach ($productPeriodTabs as $key => $title) { ?>
+        <button type="button" role="tab" class="kartklient-product-tab" id="kontur-tab-<?php echo $key; ?>"
+            aria-controls="kontur-panel-<?php echo $key; ?>" aria-selected="<?php echo $key === 'current' ? 'true' : 'false'; ?>"
+            tabindex="<?php echo $key === 'current' ? '0' : '-1'; ?>"><?php echo $title; ?></button>
+        <?php } ?>
+    </div>
+    <p role="status" hidden></p>
+    <button type="button" class="btn btn-default btn-xs" data-package-retry hidden>Повторить загрузку</button>
+    <?php foreach ($productPeriodTabs as $key => $title) { ?>
+    <div role="tabpanel" id="kontur-panel-<?php echo $key; ?>" aria-labelledby="kontur-tab-<?php echo $key; ?>"
+        tabindex="0"<?php if ($key !== 'current') { ?> hidden<?php } ?>>
+        <p class="kontur-package-empty" hidden><?php echo $key === 'current' ? 'Нет актуальных пакетов Контура.' : 'Нет истёкших пакетов Контура.'; ?></p>
+        <table class="table" hidden>
+            <thead><tr><th>Продукт</th><th>Тариф</th><th>Действует до</th><th class="kontur-package-actions">Действия</th></tr></thead>
+            <tbody data-package-loading aria-hidden="true" hidden>
+                <?php for ($rowIndex = 0; $rowIndex < 4; $rowIndex++) { ?>
+                <tr class="kontur-package-loading-row">
+                    <td><span></span></td>
+                    <td><span></span></td>
+                    <td><span></span></td>
+                    <td><span></span></td>
+                </tr>
+                <?php } ?>
+            </tbody>
+            <tbody data-package-rows></tbody>
+        </table>
+    </div>
+    <?php } ?>
+</section>
+<dialog id="kontur-package-dialog" aria-labelledby="kontur-dialog-title">
+    <div class="kontur-dialog-content">
+        <header class="kontur-dialog-header">
+            <h2 id="kontur-dialog-title">Действия с пакетом Контура</h2>
+            <button type="button" class="kontur-dialog-close" aria-label="Закрыть окно">×</button>
+        </header>
+        <div class="kontur-dialog-package">
+            <strong id="kontur-dialog-product"></strong>
+            <p id="kontur-dialog-tariff"></p>
+        </div>
+        <div class="kontur-dialog-field">
+            <label for="kontur-dialog-action">Действие</label>
+            <select id="kontur-dialog-action"></select>
+        </div>
+        <div class="kontur-dialog-field" id="kontur-dialog-service-field">
+            <label id="kontur-dialog-service-label" for="kontur-dialog-service">Услуга Savoir</label>
+            <button type="button" class="kontur-service-trigger" id="kontur-dialog-service"
+                    aria-labelledby="kontur-dialog-service-label kontur-dialog-service-value"
+                    aria-expanded="false" aria-controls="kontur-dialog-service-popup">
+                <span class="kontur-service-value" id="kontur-dialog-service-value"></span>
+                <span class="caret" aria-hidden="true"></span>
+            </button>
+            <div class="kontur-service-popup" id="kontur-dialog-service-popup" hidden>
+                <input type="search" class="kontur-service-search" id="kontur-dialog-service-search"
+                       placeholder="Поиск по названию" aria-label="Поиск услуги по названию"
+                       data-russian-layout="<?php echo kartklient_h(json_encode(voovi_search_russian_layout_keys(), JSON_UNESCAPED_UNICODE)); ?>"
+                       aria-controls="kontur-dialog-service-list" autocomplete="off">
+                <div class="kontur-service-list" id="kontur-dialog-service-list" role="listbox"
+                     aria-labelledby="kontur-dialog-service-label"></div>
+                <p class="kontur-service-empty" id="kontur-dialog-service-empty" role="status" hidden>Услуги не найдены.</p>
+            </div>
+        </div>
+    </div>
+</dialog>
+</div>
+<script src="/js/kontur-client-packages.js?v=20" defer></script>
 
-
-
-	<table class="table tablehover">
-	<thead>
-        <tr>
-		  <th  style="width: 160px; font-size: 14px;">Продукт</th>
-		  <th  style="width: 80px; font-size: 14px;">Дата</th>
-		  <th style="font-size: 14px;">Коментарии</th>
-		  <th style="width: 1px; font-size: 14px;">Комп</th>
-		  <th style="width: 1px;"><span class="glyphicon glyphicon-play-circle" aria-hidden="true"></span></th>
-        </tr>
-    </thead>
-					<?php
-
-						$num = 100;
-						$page = $_GET['page'];
-						$result00 = mysql_query("SELECT COUNT(*) FROM produkti WHERE kartkli = '1' ");
-						$temp = mysql_fetch_array($result00);
-						$posts = $temp[0];
-						$total = (($posts - 1) / $num) + 1;
-						$total =  intval($total);
-						$page = intval($page);
-						if(empty($page) or $page < 0) $page = 1;
-						if($page > $total) $page = $total;
-						$start = $page * $num - $num;
-
-
-						$query = mysql_query("SELECT * from produkti WHERE kartkli = '1'  ORDER BY name LIMIT $start, $num");
-							while($row = mysql_fetch_array($query)) {
-							if($row['parent'] == $userdata['inogrn']) {
-
-
-							$aqiq = "SELECT * FROM ogtrnprod WHERE prod ='".$row['id']."' AND idkli ='".$_GET['id']."' ORDER BY id DESC";
-						$aqresiult = mysql_query($aqiq);
-						$aqoigrn = mysql_fetch_array($aqresiult);
-
-if($aqoigrn['redaktor'] > '0'){
-								echo '<tr   style="font-size: 14px;"  id="disp"><td style="width: 160px;">';
-								echo $row['name'];
-								echo '</td>';
-								echo '<td style="width: 180px; font-size: 14px;" ';
-								echo 'onclick="ktoprodu'.$row['id'].'()"';
-								echo '>';
-
-								if(!empty($aqoigrn['kto'])){
-								echo $aqoigrn['date']." <br> ";
-								$usersaqiq = "SELECT * FROM users WHERE users_id ='".$aqoigrn['kto']."'";
-								$usersaqresiult = mysql_query($usersaqiq);
-								$usersaqoigrn = mysql_fetch_array($usersaqresiult);
-								if(!empty($usersaqoigrn['f_name'])){
-								echo '<div id="kakadu'.$row['id'].'">'.$usersaqoigrn['f_name']." ".$usersaqoigrn['l_name'].'</div>';
-								}else{
-								echo 'Я незнаю';
-								}
-								if($aqoigrn['kto'] == $userdata['users_id']){
-								echo '<select ';
-								echo 'onchange="ktoProduu'.$row['id'].'(this.value)"';
-								echo ' id="ktoprodu'.$row['id'].'" style="display: none; font-size: 14px;" >';
-								echo "<option></option>";
-									$querysas = mysql_query("SELECT * from users WHERE users_id != '".$userdata['users_id']."' AND tip != '88'");
-									while($rowsas = mysql_fetch_array($querysas)) {
-									echo "<option value='".$rowsas['users_id']."'>";
-									echo $rowsas['f_name']," ",$rowsas['l_name'];
-									echo '</option>
-									';
-									}
-								echo '</select>
-								<script>
-										function ktoprodu'.$row['id'].'()
-										{
-											document.getElementById("ktoprodu'.$row['id'].'").style.display="block";
-										}
-										function ktoProduu'.$row['id'].'(str)
-										{
-												$.ajax({
-													type: "GET",
-													url: "pusya.php",
-													data: "lico="+str+"&tip=ktoprodu&idkli='.$_GET['id'].'&prod='.$row['id'].'",
-													success: function(msg){
-														$("#kakadu'.$row['id'].'").html(msg);
-														document.getElementById("ktoprodu'.$row['id'].'").style.display="none";
-													}
-												});
-										}
-								</script>';
-								} else if($userdata['otvetstven']=='1') {
-									echo '<select ';
-								echo 'onchange="ktoProduu'.$row['id'].'(this.value)"';
-								echo ' id="ktoprodu'.$row['id'].'" style="display: none;" >';
-								echo "<option></option>";
-									$querysas = mysql_query("SELECT * from users WHERE users_id != '".$userdata['users_id']."' AND tip != '88'");
-									while($rowsas = mysql_fetch_array($querysas)) {
-									echo "<option value='".$rowsas['users_id']."'>";
-									echo $rowsas['f_name']," ",$rowsas['l_name'];
-									echo '</option>
-									';
-									}
-								echo '</select>
-								<script>
-										function ktoprodu'.$row['id'].'()
-										{
-											document.getElementById("ktoprodu'.$row['id'].'").style.display="block";
-										}
-										function ktoProduu'.$row['id'].'(str)
-										{
-												$.ajax({
-													type: "GET",
-													url: "pusya.php",
-													data: "lico="+str+"&tip=ktoprodu&idkli='.$_GET['id'].'&prod='.$row['id'].'",
-													success: function(msg){
-														$("#kakadu'.$row['id'].'").html(msg);
-														document.getElementById("ktoprodu'.$row['id'].'").style.display="none";
-													}
-												});
-										}
-								</script>';
-								}
-								}
-
-
-
-								echo '</td>';
-								echo '<td>';
-								echo $aqoigrn['text'];
-
-									$wusersaqiq = "SELECT * FROM users WHERE users_id ='".$aqoigrn['redaktor']."'";
-									$wusersaqresiult = mysql_query($wusersaqiq);
-									$wusersaqoigrn = mysql_fetch_array($wusersaqresiult);
-
-									echo ' <i> ('.$wusersaqoigrn['f_name']." ".$wusersaqoigrn['l_name'].')</i>';
-
-
-								$resulte = mysql_query("SELECT COUNT(*) FROM ogtrnprod WHERE prod ='".$row['id']."' AND idkli ='".$_GET['id']."'");
-								$classe = mysql_result($resulte, 0);
-								if($classe > '1'){
-									echo '<span onclick="prod'.$row['id'].'()" style="float:right;" class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>
-
-									<script type="text/javascript">
-									function prod'.$row['id'].'()
-									{
-										var docc = document.getElementById("prodtai'.$row['id'].'");
-										var docd = document.createElement("iframe");
-										var doct = document.createTextNode("11111");
-										docd.appendChild(doct);
-										docc.appendChild(docd);
-										docd.src = "/info.php?tip=histprod&idkli='.$_GET['id'].'&prod='.$row['id'].'";
-										docd.width = document.documentElement.clientWidth - document.documentElement.clientWidth / 2;
-										docd.height = "200px";
-										docd.className = "iframestyle";
-										document.getElementById("prodtai'.$row['id'].'").className = "contai";
-									}
-									$(document).ready(function(){
-										$("#prodtai'.$row['id'].'").click(function(){
-											$("#prodtai'.$row['id'].'").empty();
-											document.getElementById("prodtai'.$row['id'].'").className = "";
-										});
-									});
-									</script>
-									<div id="prodtai'.$row['id'].'"></div>';
-								}
-
-								echo '</td>';
-								echo '<td>';
-								echo $aqoigrn['kol'];
-								echo '</td>';
-								echo '<td ';
-								echo 'onclick="produ'.$row['id'].'()"';
-								echo' id="produ'.$row['id'].'" style="width: 1px;">';
-								echo '<span class="glyphicon glyphicon-play-circle" aria-hidden="true"></span>';
-								echo '</td></tr>';
-								echo '<div id="contaicall"></div>
-									<script type="text/javascript">
-
-									function produ'.$row['id'].'()
-									{
-										var c = document.getElementById("contaicall");
-										var d = document.createElement("iframe");
-										var t = document.createTextNode("<p>Закрыть окно</p>");
-										c.appendChild(t);
-										c.appendChild(d);
-										d.src = "'.VOOVI_MAIN_URL.'/kartkliprod.php?id='.$row['id'].'&idkli='.$_GET['id'].'";
-										d.width = "900px";
-										d.height = "450px";
-										d.className = "iframestyle";
-										d.Name = "f2";
-										document.getElementById("contaicall").className = "contaidivcall";
-										// d.style.minWidth = "200px";
-									}
-									$(document).ready(function(){
-										$("#contaicall").click(function(){
-											$("#contaicall").empty();
-											document.getElementById("contaicall").className = "";
-											 document.location.href = "/kartklient.php?id='.$_GET['id'].'";
-										});
-									});
-									</script>';
-
-															}
-															}
-															}
-					?>
-				</table>
+<div id="kartklient-panel-savoir" role="tabpanel" aria-labelledby="kartklient-tab-savoir" tabindex="0"<?php if (!$openSavoirProducts) echo ' hidden'; ?>>
+    <?php include __DIR__.'/savoir_client_periods.php'; ?>
+</div>
 </div>
 
-
+<?php // include __DIR__.'/kartklient_product_proposals.php'; ?>
 
 				 <h3 class="headerh3 kartklient-collapse-heading collapsed" id="blheader5" role="button" tabindex="0" data-toggle="collapse" data-target="#kartklientSrokCollapse" aria-expanded="false" aria-controls="kartklientSrokCollapse">
 					 <span class="kartklient-collapse-toggle">

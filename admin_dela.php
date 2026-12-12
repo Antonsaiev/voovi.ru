@@ -48,7 +48,9 @@ include 'header.php';
 
 
 <form action="" method="GET" name="form">
-Название: <input type="text" name="naim"  value="<?php echo $_GET['naim']; ?>" />  ИНН: <input type="text" name="inn"  value="<?php echo $_GET['inn']; ?>"  /> КПП: <input type="text" name="kpp"  value="<?php echo $_GET['kpp']; ?>"  /> ОГРН: <input type="text" name="ogrn" value="<?php echo $_GET['ogrn']; ?>"   />
+<?php foreach (array('naim'=>'Название', 'inn'=>'ИНН', 'kpp'=>'КПП', 'ogrn'=>'ОГРН') as $field => $label) { ?>
+    <?php echo $label; ?>: <input type="text" name="<?php echo $field; ?>" value="<?php echo htmlspecialchars(isset($_GET[$field]) && is_string($_GET[$field]) ? $_GET[$field] : '', ENT_QUOTES, 'UTF-8'); ?>" />
+<?php } ?>
 <input type="submit" value="Поиск"><br><br>
 </form>
 
@@ -57,15 +59,18 @@ include 'header.php';
 
 <?php
 
-$search_slovo = $_GET['naim'];
-$search_slovo1 = $_GET['inn'];
-$search_slovo2 = $_GET['kpp'];
-$search_slovo4 = $_GET['ogrn'];
-$search_slovo3 = $_GET['email'];
+require_once __DIR__.'/header/organization_search_layout.php';
+$organizationSearch = array_map(function ($field) {
+    return mysql_real_escape_string(isset($_GET[$field]) && is_string($_GET[$field]) ? $_GET[$field] : '');
+}, array('kpp', 'ogrn', 'email'));
+list($search_slovo2, $search_slovo4, $search_slovo3) = $organizationSearch;
 
 
 
-if ((isset($search_slovo1))) {
+if (isset($_GET['inn']) && is_string($_GET['inn'])) {
+    $organizationTermMatch = voovi_organization_search_term_condition($_GET['inn']);
+    $organizationName = isset($_GET['naim']) && is_string($_GET['naim']) ? $_GET['naim'] : '';
+    $organizationNameMatch = voovi_organization_search_text_condition('naim', $organizationName);
 		echo'<thead>
         <tr>
 		<th style="width: 350px;">Название</th>
@@ -82,7 +87,7 @@ if ((isset($search_slovo1))) {
 		  echo'
         </tr>
     </thead>';
-$search_name= mysql_query("SELECT * FROM `ogrn` WHERE CONCAT(naim,' ',inn) LIKE '%$search_slovo1%' AND `naim` LIKE '%$search_slovo%'  AND `kpp` LIKE '%$search_slovo2%' AND `ogrn` LIKE '%$search_slovo4%' AND `email` LIKE '%$search_slovo3%' LIMIT 40");
+$search_name= mysql_query("SELECT * FROM `ogrn` WHERE $organizationTermMatch AND $organizationNameMatch  AND `kpp` LIKE '%$search_slovo2%' AND `ogrn` LIKE '%$search_slovo4%' AND `email` LIKE '%$search_slovo3%' LIMIT 40");
 if (mysql_num_rows($search_name) != 0) {
 while ($row = mysql_fetch_assoc($search_name)) {
 
@@ -143,7 +148,7 @@ echo "
 Ничего не найдено<br>
 <div class='alert alert-danger'>Проверьте наличие пробела в ИНН</div>";
 if(isset($_GET['inn'])) {
-	echo "<a href='/newogrn.php?id=186&inn=".$_GET['inn']."&kpp='>Создать организацию по ИНН: ".$_GET['inn']."</a>";
+	echo "<a href='/newogrn.php?id=186&inn=".rawurlencode($_GET['inn'])."&amp;kpp='>Создать организацию по ИНН: ".htmlspecialchars($_GET['inn'], ENT_QUOTES, 'UTF-8')."</a>";
 }
 }
 } 

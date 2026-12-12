@@ -5,6 +5,9 @@
   if (!app) return;
   var form = window.KonturForm;
   var rand = app.dataset.rand, csrf = app.dataset.csrf;
+  var pendingPackage = JSON.parse(app.dataset.packageAction || '{}');
+  var packageAction = null;
+  var packageLabels = {renew: 'Продлить', early_renew: 'Продлить досрочно', rebuy: 'Докупить', change: 'Сменить тариф'};
   var catalogs = {}, offers = [], scale = {}, positions = [], quoteVersion = null, products = [];
   var busy = false, locked = false, revision = 0, calculating = false, manualAllowed = true;
   var payerId = null, catalogReady = false, calculateTimer = null, expiryTimer = null;
@@ -77,8 +80,8 @@
     $('selection').classList.toggle('has-product',Boolean($('product').value));
     app.querySelectorAll(konturControls).forEach(function (n) { n.disabled = busy || locked; });
     $('manual-link').querySelectorAll('button,input').forEach(function(n){n.disabled=busy || calculating || !manualAllowed;});
-    $('product-toggle').disabled = busy || locked || !payerId;
-    $('tariff-toggle').disabled = busy || locked || !offers.length || !catalogReady || positions.length >= 30;
+    $('product-toggle').disabled = busy || locked || Boolean(packageAction) || !payerId;
+    $('tariff-toggle').disabled = busy || locked || !offers.length || !catalogReady || positions.length >= (packageAction ? 1 : 30);
     $('empty-composition').hidden = positions.length > 0;
     $('position-count').textContent = positions.length + ' поз.';
     $('position-count').hidden = positions.length === 0;
@@ -103,7 +106,7 @@
     var tariffs = [], errors = [];
     positions.forEach(function (p) { try { tariffs.push({product_id:p.productId,tariff:p.controller.collect()}); } catch (e) { errors.push(e.message); } });
     if (errors.length) throw new Error(errors[0]);
-    return {positions:tariffs};
+    return packageAction ? {positions:tariffs, package_action:packageAction.action} : {positions:tariffs};
   }
   function scheduleCalculation() {
     clearTimeout(calculateTimer);
@@ -382,6 +385,7 @@
     heading.appendChild(el('h3',name(id),'position-name'));heading.appendChild(el('span',product?product.title:productId,'position-product'));top.appendChild(heading);
     var actions = el('div',null,'position-actions'), total = el('span','—','position-price'), remove = el('button','Удалить','secondary remove'); remove.type='button'; actions.appendChild(total);actions.appendChild(remove);top.appendChild(actions);wrapper.appendChild(top);
     var controller = makeTariff(id,0,saved,context), settingsGrid=controller.node.querySelector(':scope > .tariff-settings'), quantity= settingsGrid && settingsGrid.querySelector(':scope > .quantity-field:not(.resource-quantity)');
+    if(quantity && packageAction && packageAction.action !== 'rebuy') quantity.hidden = true;
     if(quantity){
       top.insertBefore(quantity,actions);top.classList.add('with-quantity');settingsGrid.classList.remove('has-quantity');
       if(!settingsGrid.children.length)settingsGrid.remove();
@@ -392,7 +396,7 @@
     positions.push(position); $('positions').appendChild(wrapper); invalidate();
   }
   function renderTariffs() {
-    var groups = form.groups(offers,scale,$('tariff-search').value); filteredTariffs=[];activeTariff=-1;
+    var groups = form.groups(offers,scale,$('tariff-search').value,packageAction && packageAction.action); filteredTariffs=[];activeTariff=-1;
     clear($('tariff-options')); $('tariff-search').removeAttribute('aria-activedescendant');
     groups.forEach(function(group){
       $('tariff-options').appendChild(el('div',group.title,'tariff-group'));
@@ -465,7 +469,7 @@
     if (!invoice) return;
     locked = ['sending', 'created', 'unknown', 'pending'].indexOf(invoice.status) >= 0;
     if(invoice.status==='rejected')lastRejection=invoice.error;
-    manualAllowed = !locked || invoice.status === 'pending';
+    manualAllowed = !packageAction && (!locked || invoice.status === 'pending');
     $('manual-link').hidden = !manualAllowed;
     if(invoice.status === 'pending'){$('manual-details').open=true;$('invoice-search').value=invoice.bill_number || ''; }
     var labels = {pending: 'Ожидаем данные счёта', draft: 'Черновик', sending: 'Создаём счёт…', created: 'Счёт создан', rejected: 'Не удалось выставить счёт', unknown: 'Создание счёта не подтверждено'};
@@ -621,12 +625,24 @@
     message(form.invoiceError(data.invoice.error) || '', 'error');
   }); });
   run(async function () {
+    if (pendingPackage.kontur_action) {
+      $('manual-link').hidden = true;
+      await api('package-action', {action:pendingPackage.kontur_action, package_id:pendingPackage.kontur_package});
+    }
     var data = await api('state');
-    if (data.payer_repair_required) {
+    packageAction = data.package_action;
+    if (packageAction) {
+      $('package-action-summary').textContent = [packageLabels[packageAction.action],
+        packageAction.tariff_name, packageAction.end_at ? 'до ' + packageAction.end_at.split('-').reverse().join('.') : '']
+        .filter(Boolean).join(' · ');
+      $('package-action-summary').hidden = false;
+      $('product-help').textContent = 'Продукт и лицевой счёт выбраны по пакету клиента.';
+    }
+    if (!packageAction && data.payer_repair_required) {
       message('Уточняем привязку клиента к Контуру…', 'wait');
       data = await api('subscriber', {repair_only: true});
       if (data.payer_repair_required) throw new Error('Привязка клиента изменилась. Обновите страницу.');
-    } else if (data.payer_missing) {
+    } else if (!packageAction && data.payer_missing) {
       message('Подготавливаем клиента в Контуре…', 'wait');
       data = await api('subscriber', {});
     }
@@ -634,7 +650,7 @@
     products = (data.products || []).map(function (p) { return {id: p.productId, title: p.fullProductName || p.productName}; });
     products.sort(function (a, b) { return a.title.localeCompare(b.title, 'ru'); });
     showInvoice(data.invoice);
-    if(!locked && payerId)checkProducts();
+    if(!locked && payerId && !packageAction)checkProducts();
     if (!data.invoice && data.schet.legacy_number && data.schet.legacy_number !== '0') {
       locked = true; $('selection').hidden = true; $('composition').hidden = true;
       message('Счёт Контура № ' + data.schet.legacy_number + ' уже выставлен.', 'wait');
@@ -663,6 +679,12 @@
         }finally{restoringDraft=false;}
         if(lastRejection)message(form.invoiceError(lastRejection),'error');
         else message('Обновляем стоимость счёта…');
+      } else if (packageAction) {
+        var selectedProduct = products.find(function (p) { return p.id === packageAction.product_id; });
+        if (!selectedProduct) throw new Error('Продукт выбранного пакета отсутствует в каталоге Контура.');
+        $('product').value = selectedProduct.id;
+        $('product-value').textContent = selectedProduct.title;
+        await loadCatalog();
       } else message('Выберите продукт Контура.');
     }
   },true);

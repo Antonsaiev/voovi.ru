@@ -13,7 +13,7 @@ function kontur_fail($message, $status) {
     exit;
 }
 
-function kontur_context($rand) {
+function kontur_user() {
     if (!isset($_COOKIE['id'], $_COOKIE['hash']) || !is_string($_COOKIE['id']) || !is_string($_COOKIE['hash'])) {
         kontur_fail('Войдите в Voovi', 403);
     }
@@ -24,6 +24,11 @@ function kontur_context($rand) {
         (string)$user['del_users'] !== '0' || (string)$user['tip'] === '88' || (string)$user['uvl'] === '1') {
         kontur_fail('Нет доступа', 403);
     }
+    return $user;
+}
+
+function kontur_context($rand) {
+    $user = kontur_user();
     if (!is_string($rand) || $rand === '' || strlen($rand) > 366) {
         kontur_fail('Укажите сохранённый счёт Voovi', 400);
     }

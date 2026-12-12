@@ -69,6 +69,7 @@
 */?>
 </div>
 <div id="status"></div>
+<div id="invoice-number-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
 
 <div class="toha-table-shell kartklient-schet-table-shell">
 <table class="table tablehover rowclick toha-schet-table kartklient-schet-table" id="rowclick2" >

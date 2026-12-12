@@ -40,10 +40,18 @@ if(substr_count($userdata['dotdel'], $row['otdel']) == 1){
     echo '</td>';
 
 
-    echo '<td style="text-align: left;width: 4%; font-size: 14px;" >';
+    echo '<td class="invoice-number-cell" style="text-align: left;width: 4%; font-size: 14px;">';
+    $showInvoiceCopy = !empty($render_kartklient_schet_table) || !empty($render_toha_invoice_copy);
+    $invoiceNumberLine = '<span class="invoice-number-line">%1$s<button type="button" class="invoice-number-copy" data-copy-invoice-number="%2$s" aria-label="Копировать номер счёта %2$s" title="Копировать номер счёта"><span class="invoice-number-copy-icon" aria-hidden="true"></span></button></span>';
 
     if($row['nomerschet'] != 'В КС'){
-        echo '<a style="font-size: 14px;" href="' . VOOVI_DOC_URL . '/different/diadoc?ns=' . rawurlencode((string)$row['ns']) . '" target="_blank">' . htmlspecialchars((string)$row['ns'], ENT_QUOTES, 'UTF-8') . '</a><br>';
+        $invoiceNumber = htmlspecialchars((string)$row['ns'], ENT_QUOTES, 'UTF-8');
+        $invoiceNumberLink = '<a style="font-size: 14px;" href="' . VOOVI_DOC_URL . '/different/diadoc?ns=' . rawurlencode((string)$row['ns']) . '" target="_blank">' . $invoiceNumber . '</a>';
+        if (!empty($showInvoiceCopy) && trim($invoiceNumber) !== '' && $invoiceNumber !== '0') {
+            echo sprintf($invoiceNumberLine, $invoiceNumberLink, $invoiceNumber);
+        } else {
+            echo $invoiceNumberLink . '<br>';
+        }
     }else{
 
     }
@@ -54,6 +62,9 @@ if(substr_count($userdata['dotdel'], $row['otdel']) == 1){
     $konturUrl = $konturBill
         ? 'https://billy-partners.kontur.ru/billinfo/'.rawurlencode($konturBill['BillId'])
         : trim((string)$row['url']);
+    $konturScheme = strtolower((string)parse_url($konturUrl, PHP_URL_SCHEME));
+    $hasKonturUrl = in_array($konturScheme, array('http', 'https'), true)
+        && filter_var($konturUrl, FILTER_VALIDATE_URL);
     if ($konturBill && ($konturNumber === '' || $konturNumber === '0')) {
         $konturNumber = trim((string)$konturBill['Number']);
     }
@@ -61,14 +72,21 @@ if(substr_count($userdata['dotdel'], $row['otdel']) == 1){
         //echo $row['nomerschetks'];
         $nomerschetks = array("№", " ", "С", "ч", "е", "т");
         $nomerschetksText = str_replace($nomerschetks, "", $konturNumber);
-        if ($renderClientInvoices && $konturUrl !== '' && $konturUrl !== '0') {
-            echo '<a target="_blank" rel="noopener" href="'.htmlspecialchars($konturUrl, ENT_QUOTES, 'UTF-8').'">'.htmlspecialchars($nomerschetksText, ENT_QUOTES, 'UTF-8').'</a>';
-        } else {
-            echo $nomerschetksText;
+        $konturDisplayNumber = htmlspecialchars($nomerschetksText, ENT_QUOTES, 'UTF-8');
+        $konturNumberHtml = $konturDisplayNumber;
+        if ($hasKonturUrl) {
+            $konturNumberHtml = '<a target="_blank" rel="noopener" href="'.htmlspecialchars($konturUrl, ENT_QUOTES, 'UTF-8').'">'.$konturDisplayNumber.'</a>';
         }
-    } elseif ($konturBill) {
-        echo '<a target="_blank" rel="noopener" title="Номер счёта ожидается" href="'.htmlspecialchars($konturUrl, ENT_QUOTES, 'UTF-8').'">Открыть в Биллинге</a>';
-    } elseif ($renderClientInvoices && ($konturUrl === '' || $konturUrl === '0')) {
+        if ($showInvoiceCopy && $konturDisplayNumber !== '' && $konturDisplayNumber !== '0') {
+            echo sprintf($invoiceNumberLine, $konturNumberHtml, $konturDisplayNumber);
+        } else {
+            echo $konturNumberHtml;
+        }
+    } elseif ($hasKonturUrl) {
+        $supplierLabel = $konturBill ? 'Открыть в Биллинге' : 'Счёт поставщика';
+        echo '<a target="_blank" rel="noopener" title="Номер счёта не указан" href="'.
+            htmlspecialchars($konturUrl, ENT_QUOTES, 'UTF-8').'">'.$supplierLabel.'</a>';
+    } elseif ($renderClientInvoices) {
         echo '<span title="Счёт не привязан к Контуру">&mdash;</span>';
     }else{
         echo '&mdash;';
@@ -441,6 +459,12 @@ $( "#komment'.$row['rand'].'" ).dblclick(function() {
 });
 $(document).ready(function(){
     $("#kommenti'.$row['rand'].'").click(function(){
+        var invoiceFrame = this.querySelector("iframe");
+        if (invoiceFrame && invoiceFrame.contentWindow) {
+            try {
+                invoiceFrame.contentWindow.dispatchEvent(new Event("voovi:invoice-closing"));
+            } catch (crossOriginFrame) {}
+        }
         $("#kommenti'.$row['rand'].'").empty();
         document.getElementById("kommenti'.$row['rand'].'").className = "";
         document.location.href = "'.$kommentCloseUrl.'";
@@ -710,11 +734,8 @@ $("#generacinfo'.$row['rand'].'").load(" #generacinfo'.$row['rand'].'");
     echo '</td>';
     if (empty($render_kartklient_schet_table)) {
         echo '<td>';
-        echo "<a href='kartklient.php?id=".$row['idkli']."'><span class='glyphicon glyphicon-folder-open' aria-hidden='true'></span></a>";
-        if($row['url'] == "0"){
-        }else{
-            echo "&nbsp;&nbsp;<a target='_blank' href='".$row['url']."'><img src='/css/supplier-invoice.svg' width='20' height='20' alt='Счёт поставщика'></a>";
-        }
+        echo '<a href="kartklient.php?id='.(int)$row['idkli'].'" title="Открыть карточку клиента">'.
+            '<img src="/css/client-card.svg" width="20" height="20" alt="Открыть карточку клиента"></a>';
         echo '</td>';
     }
     if (empty($render_kartklient_schet_table)) {

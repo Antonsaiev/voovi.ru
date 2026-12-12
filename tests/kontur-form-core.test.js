@@ -27,6 +27,23 @@ assert.equal(core.resourceSetting({settings:[duration]}),undefined);
 const index={a:{title:'Основной',additionalInfo:[{id:'TariffType',value:'Main'}]},b:{title:'Модификатор',additionalInfo:[{id:'TariffType',value:'Modifier'}]},c:{title:'Услуга',additionalInfo:[{id:'TariffType',value:'Other'}]}};
 assert.deepEqual(core.groups([{tariffId:'a'},{tariffId:'b'},{tariffId:'c'}],index,'').map(g=>g.items.map(i=>i.id)),[['a'],['c']]);
 assert.equal(core.groups([{tariffId:'a'},{tariffId:'c'}],index,'УСЛУ')[0].items[0].id,'c');
+assert.deepEqual(core.groups([{tariffId:'b'}],index,'модификатор','rebuy'), [
+  {title:'Дополнения',types:['Modifier'],items:[{id:'b',title:'Модификатор'}]}
+]);
+for (const action of ['renew','early_renew','change']) {
+  assert.deepEqual(core.groups([{tariffId:'b'}],index,'',action), []);
+}
+const documentTariffs = [
+  {tariffId:'low', title:'250 документов'},
+  {tariffId:'c'},
+  {tariffId:'b'},
+  {tariffId:'mid', title:'1200 документов'},
+  {tariffId:'high', title:'100 000 документов'}
+];
+const documentScale = {...index};
+['low','mid','high'].forEach(id => { documentScale[id] = {additionalInfo: index.a.additionalInfo}; });
+assert.deepEqual(core.groups(documentTariffs,documentScale,'').map(g=>g.items.map(i=>i.id)),[['low','mid','high'],['c']]);
+assert.deepEqual(core.groups(documentTariffs,documentScale,'документов')[0].items.map(i=>i.id),['low','mid','high']);
 const saved={product_id:'KepEgais',items:[{id:1,parent_id:null,kind:'position',product_id:'KepEgais',tariff_id:'main',quantity:'1.00000000',custom_price:null},{id:2,parent_id:1,kind:'modifier',product_id:'KepEgais',tariff_id:'extra',quantity:'1.00000000',custom_price:'200.00'},{id:3,kind:'accounting_tariff'}],properties:[{item_id:1,property_type:'Subscription.Duration',value_text:'15'},{item_id:2,property_type:'Option',value_text:'value'}]};
 const restored=core.restore(saved);
 assert.equal(restored.tariffs[0].settings[0].values[0],'15');

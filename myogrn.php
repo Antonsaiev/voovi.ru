@@ -5,6 +5,8 @@ require_once 'schet_identity.php';
 require_once 'tarif_identity.php';
 require_once 'invoice_money.php';
 require_once __DIR__.'/invoice_agency_form.php';
+require_once __DIR__.'/company_invoice_filters.php';
+require_once __DIR__.'/product_icon.php';
 
 # проверка авторизации
 if (isset($_COOKIE['id']) and isset($_COOKIE['hash'])) 
@@ -70,6 +72,10 @@ $newschetClientId = isset($_GET['id']) ? intval($_GET['id']) : 0;
 $newschetProductId = isset($_GET['parent']) ? intval($_GET['parent']) : 0;
 $newschetTipId = isset($_GET['tip']) ? intval($_GET['tip']) : 0;
 $newschetProduct = mysql_fetch_assoc(mysql_query("SELECT * FROM `produkti` WHERE id = ".$newschetProductId));
+$fromSavoirProducts = isset($_GET['from']) && $_GET['from'] === 'savoir-products' && $newschetTipId === 12 &&
+    isset($newschetProduct['parent']) && (int)$newschetProduct['parent'] === 12;
+$savoirProductsUrl = '/kartklient.php?id='.$newschetClientId.'&products=savoir';
+if ($fromSavoirProducts) require_once __DIR__.'/invoice_renewal.php';
 $newschetService = mysql_fetch_assoc(mysql_query("SELECT * FROM `uslugi` WHERE id = ".$newschetTipId));
 $newschetClient = mysql_fetch_assoc(mysql_query("SELECT * FROM `ogrn` WHERE id = ".$newschetClientId));
 $newschetIconValue = isset($newschetProduct['icon']) && $newschetProduct['icon'] !== '' ? $newschetProduct['icon'] : (isset($newschetProduct['tel']) ? $newschetProduct['tel'] : '');
@@ -92,8 +98,16 @@ if (isset($_GET['head'])) {
 if (isset($_GET['rand'])) {
     $newschetBackParams['rand'] = $_GET['rand'];
 }
-$newschetBackHref = '/newusluga.php?'.http_build_query($newschetBackParams);
+require_once __DIR__.'/kontur_package_action.php';
+$konturPackageAction = voovi_kontur_package_action($_GET);
+if ($konturPackageAction && isset($_POST['submitsch']) && session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+$newschetBackHref = $fromSavoirProducts ? $savoirProductsUrl : '/newusluga.php?'.http_build_query($newschetBackParams + $konturPackageAction);
 $schetFormScope = basename(__FILE__).':'.$newschetClientId.':'.$newschetProductId;
+if ($konturPackageAction) {
+    $schetFormScope .= ':'.implode(':', $konturPackageAction);
+}
 $schetFormToken = voovi_schet_form_token($schetFormScope, $userdata);
 ?>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
@@ -486,6 +500,8 @@ body.newschet-modern {
     padding-left: 18px;
     cursor: pointer;
     list-style: none;
+    -webkit-user-select: none;
+    user-select: none;
     font-size: 13px;
     color: #26313d;
 }
@@ -493,16 +509,16 @@ body.newschet-modern {
 .newschet-old-details summary {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 18px;
-    min-height: 28px;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 30px;
 }
 .newschet-old-details summary::-webkit-details-marker { display: none; }
 .newschet-old-details summary::before {
     content: "";
     position: absolute;
     left: 2px;
-    top: 4px;
+    top: 11px;
     width: 6px;
     height: 6px;
     border-right: 2px solid #526170;
@@ -517,44 +533,105 @@ body.newschet-modern {
     overflow-wrap: anywhere;
 }
 .newschet-old-details summary span { margin-top: 0; }
-.newschet-old-details summary .newschet-invoice-pair {
+.newschet-old-details summary .newschet-invoice-pair,
+.newschet-old-details summary .newschet-old-date {
     display: inline-flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 16px;
+    align-items: center;
+    min-height: 30px;
     padding: 5px 9px;
+    border: 1px solid transparent;
     border-radius: 5px;
+}
+.newschet-old-details summary .newschet-invoice-pair {
+    flex-wrap: wrap;
+    gap: 4px 16px;
     background: #edf3fa;
     color: #274c72;
 }
-.newschet-old-details summary .newschet-invoice-kontur {
+.newschet-old-details summary .newschet-old-date {
+    border-color: #d7e0e9;
+    background: #f3f6fa;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.newschet-old-details summary .newschet-invoice-kontur,
+.newschet-old-details summary .newschet-old-shipment-date {
     background: #edf6f3;
     color: #286556;
 }
+.newschet-old-details summary .newschet-old-shipment-date { border-color: #b7d4cb; }
 .newschet-old-details summary .newschet-invoice-amount {
     display: inline;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
     color: inherit;
 }
-.newschet-old-details summary { gap: 6px 10px; }
-.newschet-old-details summary::before { top: 10px; }
+.newschet-old-details summary .newschet-invoice-number { white-space: nowrap; }
+.newschet-old-details summary .newschet-old-product {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: #26313d;
+}
+.newschet-old-product img,
+.newschet-old-details summary .newschet-old-product-sprite {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+.newschet-old-product-sprite { background: url('/img/product_icons_20x20.png') 0 -300px no-repeat; }
 
 .newschet-old-detail-body { padding: 8px 0 0 18px; font-size: 13px; }
-.newschet-old-tariff { border-top: 1px solid #e3e9ef; padding-top: 7px; }
-.newschet-old-option {
-    flex: 0 0 auto;
+.newschet-old-detail-section {
+    margin-top: 10px;
+    overflow: hidden;
+    border: 1px solid #e3e9ef;
+    border-radius: 6px;
+}
+.newschet-old-detail-section-title {
+    display: block;
+    padding: 6px 10px;
+    background: #f3f6fa;
+}
+.newschet-old-tariff-list { margin: 0; padding: 0; list-style: none; }
+.newschet-old-tariff { padding: 7px 10px; border-top: 1px solid #e3e9ef; }
+.newschet-old-detail-body .newschet-old-tariff span { margin-top: 3px; }
+.newschet-old-comment p {
+    margin: 0;
+    padding: 7px 10px;
+    border-top: 1px solid #e3e9ef;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.newschet-old-card-actions {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    align-self: stretch;
+    gap: 6px;
+}
+.newschet-old-details:not([open]) + .newschet-old-card-actions .newschet-old-open { display: none; }
+.newschet-old-option,
+.newschet-old-card-actions .newschet-old-open {
     padding: 5px 9px;
     border: 1px solid #cfd8e3;
     border-radius: 5px;
     background: #fff;
     color: #236b9d;
     font-size: 13px;
+    text-align: center;
 }
+.newschet-old-option { flex: 0 0 auto; }
 .newschet-old-option:hover,
 .newschet-old-option:focus,
+.newschet-old-card-actions .newschet-old-open:hover,
+.newschet-old-card-actions .newschet-old-open:focus,
 .newschet-old-option[aria-pressed="true"] { background: #edf6fc; border-color: #2f7fb8; }
-.newschet-old-open { display: inline-block; margin-top: 10px; font-size: 13px; }
+.newschet-old-open { text-decoration: none; }
+.newschet-old-open:hover, .newschet-old-open:focus { text-decoration: none; }
 .newschet-tarif-row {
     transition: background 0.15s ease, box-shadow 0.15s ease;
 }
@@ -937,7 +1014,7 @@ function newschet_redirect_after_save($url, $userId, $previousSchetRand)
 
 try {
 if(isset($_POST['submitsch'])){
-    $creatingKonturInvoice = $_POST['submitsch'] === 'kontur';
+    $creatingKonturInvoice = $_POST['submitsch'] === 'kontur' || !empty($konturPackageAction);
     if ($creatingKonturInvoice) {
         $_POST['url'] = $_POST['priceks'] = $_POST['nomerschetks'] = '';
         $_POST['agency_payload'] = '[]';
@@ -949,8 +1026,7 @@ if(isset($_POST['submitsch'])){
     $rowazaza = $validatedTariffs[0];
     $isNewSchet = isset($_POST['schet_mode']) && $_POST['schet_mode'] === '1';
     $_POST['nsold'] = !$isNewSchet && isset($_POST['nsold']) ? $_POST['nsold'] : '';
-    $previousSchetRand = voovi_schet_previous_rand($_POST['nsold']);
-    $serviceType = $previousSchetRand !== null ? '1' : '0';
+    voovi_schet_previous_rand($_POST['nsold'], $newschetClientId, $newschetProductId, $fromSavoirProducts);
 
 	//if($_GET['parent']==319&&$_POST['kol_opis']==""||$_GET['parent']==400&&$_POST['kol_opis']=="" ||$_GET['parent']==391&&$_POST['kol_opis']==""&&$_GET['parent']==319)
     if (in_array($_GET['parent'], [319, 400, 391, 426, 428, 427]) && $_POST['kol_opis'] == "")
@@ -960,14 +1036,43 @@ if(isset($_POST['submitsch'])){
 		else
 		{
         $schetIdentity = voovi_begin_schet_creation(isset($_POST['creation_token']) ? $_POST['creation_token'] : '', $schetFormScope, $userdata, $newschetClientId);
+        if (!empty($konturPackageAction)) {
+            $_SESSION['kontur_pending_package'][$schetIdentity['rand']] = $konturPackageAction;
+            session_write_close();
+        }
         // Форму Контура открываем только после успешного сохранения счёта Voovi.
         $newschetAfterCreateUrl = $creatingKonturInvoice
             ? '/kontur_invoice.php?'.http_build_query(array('rand'=>$schetIdentity['rand']))
-            : '/kartklient.php?id='.$newschetClientId;
+            : ($fromSavoirProducts ? $savoirProductsUrl : '/kartklient.php?id='.$newschetClientId);
         if ($schetIdentity['reused']) {
             echo '<script>window.location.href='.json_encode($newschetAfterCreateUrl).';</script>';
             exit;
         }
+        $previousSchetRand = voovi_schet_previous_rand($_POST['nsold'], $newschetClientId, $newschetProductId, $fromSavoirProducts);
+        if ($fromSavoirProducts && $previousSchetRand !== null) {
+            $number = mysql_real_escape_string($_POST['nsold']);
+            $prefix = mysql_real_escape_string(substr($_POST['nsold'], 0, VOOVI_LEGACY_RENEWAL_NUMBER_LENGTH));
+            $length = VOOVI_LEGACY_RENEWAL_NUMBER_LENGTH;
+            if ($prefix !== $number) {
+                $matchingPrefix = voovi_schet_query(
+                    "SELECT ns FROM schet WHERE idkli=".$newschetClientId." AND produkt=".$newschetProductId."
+                       AND del='0' AND LEFT(ns,".$length.")='".$prefix."' AND ns<>'".$number."' LIMIT 1 FOR UPDATE"
+                );
+                if (mysql_fetch_row($matchingPrefix)) {
+                    throw new VooviSchetException('У нескольких счетов совпадает начало номера. Система не может однозначно связать продление с этим счётом.');
+                }
+            }
+            $savoirSuccessors = voovi_schet_query(
+                "SELECT rand FROM schet WHERE idkli=".$newschetClientId." AND produkt=".$newschetProductId."
+                   AND del='0' AND shetold IN ('".$number."', '".$prefix."')
+                   AND ns NOT IN ('','0') AND rand NOT IN ('','0','".mysql_real_escape_string($previousSchetRand)."')
+                 GROUP BY rand HAVING MAX(".company_savoir_renewal_source_blocked_sql().")=0 LIMIT 1 FOR UPDATE"
+            );
+            if (mysql_fetch_row($savoirSuccessors)) {
+                throw new VooviSchetException('На продление этого счёта уже выставлен новый счёт. Проверьте его статус в карте продуктов.');
+            }
+        }
+        $serviceType = $previousSchetRand !== null ? '1' : '0';
         $shetrand = $schetIdentity['rand'];
         $sujmdfhsd = $schetIdentity['kolichschet'];
         $schetNs = $schetIdentity['ns'];
@@ -1493,11 +1598,11 @@ if(isset($_POST['submitsave'])){
     $validatedTariffs = voovi_validate_schet_tariffs($_GET['parent'], $pestar['rand'], $_POST);
     $_POST['skidka'] = voovi_invoice_discount_for_storage(isset($_POST['skidka']) ? $_POST['skidka'] : '0');
     $_POST['aallsumm'] = voovi_invoice_form_total($validatedTariffs, $_POST);
-    $previousSchetRand = voovi_schet_previous_rand(isset($_POST['nsold']) ? $_POST['nsold'] : '');
     $shetrand = $pestar['rand'];
     $sujmdfhsd = $pestar['kolichschet'];
     voovi_schet_request_key(isset($_POST['creation_token']) ? $_POST['creation_token'] : '', $schetFormScope, $userdata);
     $schetNs = voovi_begin_schet_edit($shetrand);
+    $previousSchetRand = voovi_schet_previous_rand(isset($_POST['nsold']) ? $_POST['nsold'] : '', $newschetClientId, $newschetProductId);
     $_POST['shetrand'] = $shetrand;
 
 	$aktivn = "INSERT INTO `aktivn` (`data`,`deistvie`,`users`,`gmd`,`tip`) VALUES ('". date("d.m.Y; H:i:s") ."','Счет изменен','".$userdata['users_id']."','".date("Ymd")."','')";
@@ -1559,8 +1664,9 @@ $rdepo = mysql_query($depo);
 $pdepo = mysql_fetch_array($rdepo);
 
 $newschetOldSchetOptions = array();
+$newschetRefusal = company_invoice_refusal_sql();
 $newschetOldSchetQuery = mysql_query(
-    "SELECT s.ns, s.nomerschetks, s.data, s.price, s.priceks, s.rand,
+    "SELECT s.ns, s.nomerschetks, s.data, s.d, s.m, s.y, s.akt_date, s.koment, s.price, s.priceks, s.rand,
             TRIM(CONCAT_WS(' ', u.f_name, u.l_name, u.o_name)) AS manager_name
      FROM schet s
      LEFT JOIN users u ON u.users_id = s.kto
@@ -1574,6 +1680,7 @@ $newschetOldSchetQuery = mysql_query(
            AND ns != ''
          GROUP BY ns
          HAVING MAX(CASE WHEN prodlens = '1' OR prodlenks = '1' THEN 1 ELSE 0 END) = 0
+            AND MAX(CASE WHEN ".$newschetRefusal." THEN 1 ELSE 0 END) = 0
      ) last_schet ON last_schet.max_id = s.id
      ORDER BY s.id DESC
      LIMIT 20"
@@ -1584,21 +1691,35 @@ if ($newschetOldSchetQuery) {
     }
 }
 $newschetOldSchetLines = array();
+$newschetOldLatestComments = array();
 if (count($newschetOldSchetOptions) > 0) {
     $newschetOldRands = array();
     foreach ($newschetOldSchetOptions as $newschetOldSchet) {
         $newschetOldRands[] = "'".mysql_real_escape_string($newschetOldSchet['rand'])."'";
     }
+    $newschetOldRandSql = implode(',', $newschetOldRands);
     $newschetOldLinesQuery = mysql_query(
         "SELECT s.rand, s.kvo, s.datasert, s.dataprod, t.name AS tariff_name
          FROM schet s LEFT JOIN tarif t ON t.id = s.prod
          WHERE s.`del` = '0' AND s.idkli = '".$newschetClientId."'
            AND s.produkt = '".$newschetProductId."'
-           AND s.rand IN (".implode(',', $newschetOldRands).") ORDER BY s.id"
+           AND s.rand IN (".$newschetOldRandSql.") ORDER BY s.id"
     );
     if ($newschetOldLinesQuery) {
         while ($newschetOldLine = mysql_fetch_assoc($newschetOldLinesQuery)) {
             $newschetOldSchetLines[$newschetOldLine['rand']][] = $newschetOldLine;
+        }
+    }
+    $newschetOldCommentsQuery = mysql_query(
+        "SELECT c.schet, c.komment FROM schetoldkomment c
+         INNER JOIN (
+             SELECT schet, MAX(id) AS max_id FROM schetoldkomment
+             WHERE schet IN (".$newschetOldRandSql.") GROUP BY schet
+         ) latest ON latest.max_id = c.id"
+    );
+    if ($newschetOldCommentsQuery) {
+        while ($newschetOldComment = mysql_fetch_assoc($newschetOldCommentsQuery)) {
+            $newschetOldLatestComments[$newschetOldComment['schet']] = $newschetOldComment['komment'];
         }
     }
 }
@@ -1610,13 +1731,18 @@ if (count($newschetOldSchetOptions) > 0) {
 
 <form method="post" id="schetForm">
 <input type="hidden" name="creation_token" value="<?php echo newschet_h($schetFormToken); ?>">
+<?php if ($konturPackageAction) { ?>
+<p class="alert alert-info"><?php echo newschet_h(voovi_kontur_package_action_label($konturPackageAction['kontur_action'])); ?> пакет Контура. Выберите тарифы Savoir для нового счёта.</p>
+<?php } ?>
 
 <div class="newschet-mode-row">
 <span class="newschet-mode-label" id="newschet-mode-label">Режим счёта</span>
 <?php
 $fromRenewal = isset($_GET['oldns']) && is_string($_GET['oldns']) && trim($_GET['oldns']) !== '';
 $editingRenewal = isset($_GET['rand'], $pestar['prodlen']) && (string)$pestar['prodlen'] === '1';
-$newschetInitialMode = $fromRenewal || $editingRenewal ? '2' : '1';
+$konturRenewal = !empty($konturPackageAction) &&
+    in_array($konturPackageAction['kontur_action'], array('renew', 'early_renew'), true);
+$newschetInitialMode = $fromRenewal || $editingRenewal || $konturRenewal ? '2' : '1';
 ?>
 <input type="hidden" id="idprodkschet" name="schet_mode" value="<?php echo $newschetInitialMode; ?>">
 <div class="newschet-mode-switch" role="group" aria-labelledby="newschet-mode-label">
@@ -1624,10 +1750,13 @@ $newschetInitialMode = $fromRenewal || $editingRenewal ? '2' : '1';
     <button type="button" class="newschet-mode-button" data-mode="2" aria-pressed="<?php echo $newschetInitialMode === '2' ? 'true' : 'false'; ?>">Продление</button>
 </div>
 </div>
-<div id="oldns" style="display:none;">
+<div id="oldns"<?php if ($newschetInitialMode !== '2') { ?> style="display:none;"<?php } ?>>
+    <?php if ($konturRenewal && !$newschetOldSchetOptions) { ?>
+        <p>В списке нет счетов по этой услуге. Введите номер предыдущего счёта или выберите «Новый».</p>
+    <?php } ?>
     <div class="newschet-old-input-row">
         <div class="newschet-old-input">
-            <label for="nsold">Предыдущий счет</label>
+            <label for="nsold"><?php echo $konturRenewal ? 'Предыдущий счёт Savoir' : 'Предыдущий счёт'; ?></label>
             <input id="nsold" name="nsold" class="form-control" type="text" list="newschetOldSchetList" autocomplete="off" value="<?php echo isset($_GET['oldns']) ? newschet_h($_GET['oldns']) : (isset($pdepo['shetold']) ? newschet_h($pdepo['shetold']) : ''); ?>" placeholder="Введите номер или выберите из подсказок" />
             <datalist id="newschetOldSchetList">
                 <?php foreach ($newschetOldSchetOptions as $newschetOldSchet) { ?>
@@ -1635,49 +1764,95 @@ $newschetInitialMode = $fromRenewal || $editingRenewal ? '2' : '1';
                 <?php } ?>
             </datalist>
         </div>
-        <div id="oldschet" class="newschet-old-status"></div>
+        <div id="oldschet" class="newschet-old-status" role="status"></div>
     </div>
     <?php if (count($newschetOldSchetOptions) > 0) { ?>
         <div class="newschet-old-suggestions">
-            <?php foreach ($newschetOldSchetOptions as $newschetOldSchet) { ?>
+            <?php
+            $newschetOldProductIcon = invoice_product_icon($newschetProduct);
+            $shipmentMonthNames = array(1=>'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+                'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь');
+            foreach ($newschetOldSchetOptions as $newschetOldSchet) {
+                $issueYear = (int)$newschetOldSchet['y'];
+                if ($issueYear > 0 && $issueYear < 100) { $issueYear += 2000; }
+                $issueMonth = (int)$newschetOldSchet['m'];
+                $issueDay = (int)$newschetOldSchet['d'];
+                $issueDate = checkdate($issueMonth, $issueDay, $issueYear)
+                    ? sprintf('%02d.%02d.%04d', $issueDay, $issueMonth, $issueYear)
+                    : $newschetOldSchet['data'];
+                $shipmentMonth = '—';
+                if (preg_match('/^(\d{2})(0[1-9]|1[0-2])$/D', (string)$newschetOldSchet['akt_date'], $shipmentParts)) {
+                    $shipmentMonth = $shipmentMonthNames[(int)$shipmentParts[2]].' 20'.$shipmentParts[1];
+                }
+                $oldRand = $newschetOldSchet['rand'];
+                $comment = isset($newschetOldLatestComments[$oldRand])
+                    ? $newschetOldLatestComments[$oldRand] : $newschetOldSchet['koment'];
+                $comment = trim(html_entity_decode(strip_tags(preg_replace('~<br\s*/?>|</(?:p|div)>~i', "\n", (string)$comment)), ENT_QUOTES, 'UTF-8'));
+                ?>
                 <div class="newschet-old-card">
                     <details class="newschet-old-details">
                         <summary>
                             <span class="newschet-invoice-pair newschet-invoice-savoir" title="Счёт Савоира" aria-label="Счёт Савоира">
-                                <strong><?php echo newschet_h($newschetOldSchet['ns']); ?></strong>
+                                <strong class="newschet-invoice-number">S <?php echo newschet_h($newschetOldSchet['ns']); ?></strong>
                                 <span class="newschet-invoice-amount"><?php echo newschet_h(number_format((float)$newschetOldSchet['price'], 2, ',', ' ')); ?> ₽</span>
                             </span>
                             <?php if (trim($newschetOldSchet['nomerschetks']) !== '' || ($newschetOldSchet['priceks'] !== null && $newschetOldSchet['priceks'] !== '')) { ?>
                                 <span class="newschet-invoice-pair newschet-invoice-kontur" title="Счёт Контура" aria-label="Счёт Контура">
-                                    <?php if (trim($newschetOldSchet['nomerschetks']) !== '') { ?><strong><?php echo newschet_h($newschetOldSchet['nomerschetks']); ?></strong><?php } ?>
+                                    <?php if (trim($newschetOldSchet['nomerschetks']) !== '') { ?><strong class="newschet-invoice-number">K <?php echo newschet_h($newschetOldSchet['nomerschetks']); ?></strong><?php } ?>
                                     <?php if ($newschetOldSchet['priceks'] !== null && $newschetOldSchet['priceks'] !== '') { ?><span class="newschet-invoice-amount"><?php echo newschet_h(number_format((float)$newschetOldSchet['priceks'], 2, ',', ' ')); ?> ₽</span><?php } ?>
+                                </span>
+                            <?php } ?>
+                            <span class="newschet-old-date" title="Дата выставления счёта"><span class="sr-only">Дата выставления счёта </span><?php echo newschet_h($issueDate ?: '—'); ?></span>
+                            <span class="newschet-old-date newschet-old-shipment-date" title="Месяц и год отгрузки"><span class="sr-only">Месяц и год отгрузки </span><?php echo newschet_h($shipmentMonth); ?></span>
+                            <?php if (!empty($newschetProduct['name'])) { ?>
+                                <span class="newschet-old-product">
+                                    <?php if ($newschetOldProductIcon !== '') { echo $newschetOldProductIcon; } else { ?>
+                                        <span class="newschet-old-product-sprite" aria-hidden="true"></span>
+                                    <?php } ?>
+                                    <?php echo newschet_h($newschetProduct['name']); ?>
                                 </span>
                             <?php } ?>
                         </summary>
                         <div class="newschet-old-detail-body">
-                            <span>От <?php echo newschet_h($newschetOldSchet['data']); ?></span>
                             <?php if (trim($newschetOldSchet['manager_name']) !== '') { ?>
                                 <span>Менеджер: <?php echo newschet_h($newschetOldSchet['manager_name']); ?></span>
                             <?php } ?>
-                        <?php foreach (isset($newschetOldSchetLines[$newschetOldSchet['rand']]) ? $newschetOldSchetLines[$newschetOldSchet['rand']] : array() as $newschetOldLine) { ?>
-                            <span class="newschet-old-tariff"><?php echo newschet_h($newschetOldLine['tariff_name'] ? $newschetOldLine['tariff_name'] : 'Тариф не указан'); ?> · <?php echo newschet_h($newschetOldLine['kvo']); ?> шт.</span>
-                            <?php
-                            // Показываем обе даты отдельно: у поставки и сертификата сроки могут различаться.
-                            foreach (array('dataprod'=>'Продление поставки', 'datasert'=>'Продление сертификата') as $dateField=>$dateLabel) {
-                                $renewalDate = $newschetOldLine[$dateField];
-                                if ($renewalDate && $renewalDate !== '0000-00-00') {
-                                    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $renewalDate, $dateParts)) {
-                                        $renewalDate = $dateParts[3].'.'.$dateParts[2].'.'.$dateParts[1];
-                                    }
-                                    ?><span><?php echo newschet_h($dateLabel.': '.$renewalDate); ?></span><?php
-                                }
-                            }
-                            ?>
-                        <?php } ?>
-                    <a class="newschet-old-open" href="komnete.php?<?php echo newschet_h(http_build_query(array('rand'=>$newschetOldSchet['rand'], 'kli'=>$newschetClientId, 'produkt'=>$newschetProductId))); ?>" target="_blank" rel="noopener">Открыть счёт ↗</a>
+                            <?php if ($comment !== '') { ?>
+                                <div class="newschet-old-detail-section newschet-old-comment">
+                                    <strong class="newschet-old-detail-section-title">Комментарий</strong>
+                                    <p><?php echo newschet_h($comment); ?></p>
+                                </div>
+                            <?php } ?>
+                            <?php if (!empty($newschetOldSchetLines[$oldRand])) { ?>
+                                <div class="newschet-old-detail-section newschet-old-tariffs">
+                                    <strong class="newschet-old-detail-section-title">Тарифы счёта</strong>
+                                    <ul class="newschet-old-tariff-list">
+                                        <?php foreach ($newschetOldSchetLines[$oldRand] as $newschetOldLine) { ?>
+                                            <li class="newschet-old-tariff">
+                                                <strong><?php echo newschet_h($newschetOldLine['tariff_name'] ?: 'Тариф не указан'); ?></strong>
+                                                · <?php echo newschet_h($newschetOldLine['kvo']); ?> шт.
+                                                <?php
+                                                foreach (array('dataprod'=>'Продление поставки', 'datasert'=>'Продление сертификата') as $dateField=>$dateLabel) {
+                                                    $renewalDate = $newschetOldLine[$dateField];
+                                                    if ($renewalDate && $renewalDate !== '0000-00-00') {
+                                                        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $renewalDate, $dateParts)) {
+                                                            $renewalDate = $dateParts[3].'.'.$dateParts[2].'.'.$dateParts[1];
+                                                        }
+                                                        ?><span><?php echo newschet_h($dateLabel.': '.$renewalDate); ?></span><?php
+                                                    }
+                                                }
+                                                ?>
+                                            </li>
+                                        <?php } ?>
+                                    </ul>
+                                </div>
+                            <?php } ?>
                         </div>
                     </details>
-                    <button type="button" class="newschet-old-option" aria-pressed="false" data-ns="<?php echo newschet_h($newschetOldSchet['ns']); ?>" aria-label="<?php echo newschet_h('Выбрать счёт '.$newschetOldSchet['ns']); ?>">Выбрать</button>
+                    <div class="newschet-old-card-actions">
+                        <button type="button" class="newschet-old-option" aria-pressed="false" data-ns="<?php echo newschet_h($newschetOldSchet['ns']); ?>" aria-label="<?php echo newschet_h('Выбрать счёт '.$newschetOldSchet['ns']); ?>">Выбрать</button>
+                        <a class="newschet-old-open" href="komnete.php?<?php echo newschet_h(http_build_query(array('rand'=>$oldRand, 'kli'=>$newschetClientId, 'produkt'=>$newschetProductId))); ?>" target="_blank" rel="noopener">Открыть счёт</a>
+                    </div>
                 </div>
             <?php } ?>
         </div>
@@ -2012,9 +2187,11 @@ voovi_agency_render(isset($_GET['rand']) ? (string)$pestar['rand'] : '', $newsch
 if(!isset($_GET['rand'])){ 
 echo '
 <input type="text" style="display:none;" name="shetrand" id="shetrand" value="'.$shetrand.'"><br>
-<div class="newschet-create-actions">
-<button type="submit" name="submitsch" value="save" class="btn btn-default">Сохранить счёт</button>
-<button type="submit" name="submitsch" value="kontur" class="btn btn-success">Сохранить и создать счёт Контура</button>
+<div class="newschet-create-actions">';
+if (!$konturPackageAction) {
+    echo '<button type="submit" name="submitsch" value="save" class="btn btn-default">Сохранить счёт</button>';
+}
+echo '<button type="submit" name="submitsch" value="kontur" class="btn btn-success">Сохранить и создать счёт Контура</button>
 </div>';
 }else{
 echo '
@@ -2032,6 +2209,9 @@ echo '
 
 <script>
 (function () {
+    var oldCheckTimer = null;
+    var oldCheckVersion = 0;
+
     function newschetShow(block) {
         $(block).removeClass("newschet-is-hidden").show();
     }
@@ -2056,39 +2236,46 @@ echo '
         }
     }
 
-    function newschetSetOldResult(message, ns) {
-        var text = $.trim(message);
-        var notFound = "Данный номер счета не найден в системе";
-        var wrongProduct = "Выбранный продукт не указан в счете №'" + ns + "'";
-        var status = $("#oldschet");
-
-        if (text === notFound || text === wrongProduct) {
-            status.text(text).css("color", "#c9413b");
-            $("#prodkschet").hide();
-            return;
-        }
-
-        status.text(text || "Счет подходит для продления, можно выбрать тарифы ниже.").css("color", "#16803a");
-        $("#prodkschet").show();
+    function newschetSetOldResult(error) {
+        $("#nsold")[0].setCustomValidity(error || "");
+        $("#oldschet").text(error || "Счет подходит для продления, можно выбрать тарифы ниже.")
+            .css("color", error ? "#c9413b" : "#16803a");
+        $("#prodkschet").toggle(!error);
     }
 
     function newschetCheckOldSchet() {
-        var ns = $.trim($("#nsold").val());
+        window.clearTimeout(oldCheckTimer);
+        var version = ++oldCheckVersion;
+        var field = $("#nsold");
+        if ($("#idprodkschet").val() !== "2") {
+            field[0].setCustomValidity("");
+            return;
+        }
+        var ns = $.trim(field.val());
         $(".newschet-old-option").each(function () {
             $(this).attr("aria-pressed", $(this).attr("data-ns") === ns ? "true" : "false");
         });
+        $("#prodkschet").hide();
         if (ns === "") {
+            field[0].setCustomValidity("");
             $("#oldschet").text("");
-            $("#prodkschet").hide();
             return;
         }
 
+        field[0].setCustomValidity("Дождитесь проверки предыдущего счёта.");
+        $("#oldschet").text("Проверяем предыдущий счёт…").css("color", "");
+        var checkFailed = "Не удалось проверить предыдущий счёт. Повторите попытку.";
         $.ajax({
             type: "GET",
             url: "oldschet.php",
-            data: "nsold=" + encodeURIComponent(ns) + "&idkli=<?php echo intval($_GET['id']); ?>&parent=<?php echo intval($_GET['parent']); ?>",
-            success: function (msg) {
-                newschetSetOldResult(msg, ns);
+            dataType: "json",
+            data: {nsold: ns, idkli: <?php echo $newschetClientId; ?>, parent: <?php echo $newschetProductId; ?>,
+                from: <?php echo json_encode($fromSavoirProducts ? 'savoir-products' : ''); ?>},
+            success: function (result) {
+                if (version === oldCheckVersion) newschetSetOldResult(result.ok === true ? "" : result.error || checkFailed);
+            },
+            error: function () {
+                if (version === oldCheckVersion) newschetSetOldResult(checkFailed);
             }
         });
     }
@@ -2103,8 +2290,6 @@ echo '
     }
 
     $(document).ready(function () {
-        var oldCheckTimer = null;
-
         newschetSetMode();
         newschetRefreshTarifRows();
 
@@ -2118,13 +2303,15 @@ echo '
 
         $("#idprodkschet").on("change", function () {
             newschetSetMode();
-            if ($(this).val() === "2") {
-                newschetCheckOldSchet();
-            }
+            newschetCheckOldSchet();
         });
 
         $("#nsold").on("input", function () {
             window.clearTimeout(oldCheckTimer);
+            oldCheckVersion++;
+            this.setCustomValidity("Дождитесь проверки предыдущего счёта.");
+            $("#oldschet").text("");
+            $("#prodkschet").hide();
             oldCheckTimer = window.setTimeout(newschetCheckOldSchet, 350);
         }).on("change", newschetCheckOldSchet);
 

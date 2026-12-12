@@ -26,12 +26,30 @@ function company_invoice_has_recorded_refusal($invoice)
     return !in_array($date, array('', '0', '0000-00-00'), true);
 }
 
+function company_invoice_without_recorded_refusal_sql()
+{
+    return "(schet.dateotkaz IS NULL OR schet.dateotkaz IN ('','0000-00-00') OR " .
+        "(schet.dateotkaz='".COMPANY_LEGACY_EMPTY_REFUSAL_DATE."' AND COALESCE(schet.ktootkaz,0)<=0 AND COALESCE(schet.prichotk,0)<=0))";
+}
+
+function company_invoice_refusal_sql()
+{
+    return "(schet.cher = '1' OR NOT ".company_invoice_without_recorded_refusal_sql().")";
+}
+
+function company_savoir_renewal_source_blocked_sql()
+{
+    // У отгруженного счёта дата отказа относится к следующему периоду.
+    // Сам отказ оформляется отдельным счётом с cher=1.
+    return "(COALESCE(schet.otk,'0')='1' OR COALESCE(schet.cher,'0')='1' OR " .
+        "(COALESCE(schet.akt,'0')<>'1' AND NOT ".company_invoice_without_recorded_refusal_sql()."))";
+}
+
 function company_pending_renewals_sql($from, $to)
 {
     list($from, $to) = company_invoice_period($from, $to);
     return "schet.del='0' AND schet.cher='0' AND schet.otk='0' AND schet.prodlens='0' AND schet.prodlenks='0' AND " .
-        "(schet.dateotkaz IS NULL OR schet.dateotkaz IN ('','0000-00-00') OR " .
-        "(schet.dateotkaz='".COMPANY_LEGACY_EMPTY_REFUSAL_DATE."' AND COALESCE(schet.ktootkaz,0)<=0 AND COALESCE(schet.prichotk,0)<=0)) AND " .
+        company_invoice_without_recorded_refusal_sql()." AND " .
         "((schet.tipprod IN ('Сертификат','Сер/Пос') AND schet.prodlens='0' AND schet.dataprod BETWEEN '$from' AND '$to') OR " .
         "(schet.tipprod IN ('Поставка','Сер/Пос') AND schet.prodlenks='0' AND schet.datasert BETWEEN '$from' AND '$to')) AND " .
         // A new bill already closes the source's waiting-for-renewal stage,
@@ -72,6 +90,13 @@ function company_issued_renewals_sql($from, $to)
 {
     list($from, $to) = company_invoice_period($from, $to);
     return "schet.del='0' AND schet.shetold<>'' AND CONCAT(schet.y,'-',schet.m,'-',schet.d) BETWEEN '$from' AND '$to'";
+}
+
+function company_invoice_missing_renewal_having_sql()
+{
+    return " HAVING MAX(CASE WHEN TRIM(COALESCE(schet.tipprod,'')) <> '' " .
+        "OR TRIM(COALESCE(schet.dataprod,'')) NOT IN ('','0','0000-00-00') " .
+        "OR TRIM(COALESCE(schet.datasert,'')) NOT IN ('','0','0000-00-00') THEN 1 ELSE 0 END) = 0";
 }
 
 function company_invoice_stage_status_sql($stage)

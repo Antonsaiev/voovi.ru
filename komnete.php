@@ -639,6 +639,15 @@ if (isset($komneteAmounts['items']['travel'])) {
     .komnete-doc-control-normal {
         font-weight: normal;
     }
+    .komnete-renewal-date {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .komnete-renewal-date .htext-add { width: 108px; }
+    .komnete-renewal-date [aria-invalid="true"] { border-color: #b94a48; }
+
     .komnete-doc-label {
         min-width: 0;
         white-space: nowrap;
@@ -2127,7 +2136,7 @@ if (isset($komneteAmounts['items']['travel'])) {
         <summary class="kontur-card-summary"><span class="kontur-card-label">Состав счёта Контура</span><span class="kontur-card-status"></span></summary>
         <div class="kontur-card-content" aria-live="polite"></div>
     </details>
-    <script src="js/kontur-form-core.js?v=14" defer></script>
+    <script src="js/kontur-form-core.js?v=15" defer></script>
     <script src="js/kontur-documents.js?v=5" defer></script>
     <script src="js/kontur-card.js?v=14" defer></script>
     <?php } ?>
@@ -2294,14 +2303,28 @@ if (isset($komneteAmounts['items']['travel'])) {
         </p>
         <p id="dataprods" style="font-size: 14px;"<?php
             if (!in_array($renewalType, array('Сертификат','Сер/Пос'), true)) echo ' hidden';
-        ?>><b>	Дата сертификата:</b>
-            <input id="dataproda" type="date" class=" htext-add" value="<?php echo $schet['dataprod'];?>">
+        ?>><label for="dataproda">Дата сертификата:</label>
+            <span class="komnete-renewal-date">
+                <input id="dataproda" type="text" class="htext-add" inputmode="numeric" placeholder="ДД.ММ.ГГГГ" autocomplete="off">
+                <input id="dataproda-calendar" type="date" class="sr-only" tabindex="-1" aria-label="Календарь сертификата"
+                    min="1000-01-01" max="9999-12-31"
+                    value="<?php echo htmlspecialchars($schet['dataprod'], ENT_QUOTES, 'UTF-8'); ?>">
+                <button type="button" class="btn btn-default btn-xs" data-renewal-calendar
+                    aria-label="Выбрать дату сертификата в календаре"><span class="glyphicon glyphicon-calendar" aria-hidden="true"></span></button>
+            </span>
 
         </p>
         <p id="dataprodp" style="font-size: 14px;"<?php
             if (!in_array($renewalType, array('Поставка','Сер/Пос'), true)) echo ' hidden';
-        ?>><b>	Дата поставки:</b>
-            <input id="datasert" type="date" class=" htext-add" value="<?php echo $schet['datasert'];?>">
+        ?>><label for="datasert">Дата поставки:</label>
+            <span class="komnete-renewal-date">
+                <input id="datasert" type="text" class="htext-add" inputmode="numeric" placeholder="ДД.ММ.ГГГГ" autocomplete="off">
+                <input id="datasert-calendar" type="date" class="sr-only" tabindex="-1" aria-label="Календарь поставки"
+                    min="1000-01-01" max="9999-12-31"
+                    value="<?php echo htmlspecialchars($schet['datasert'], ENT_QUOTES, 'UTF-8'); ?>">
+                <button type="button" class="btn btn-default btn-xs" data-renewal-calendar
+                    aria-label="Выбрать дату поставки в календаре"><span class="glyphicon glyphicon-calendar" aria-hidden="true"></span></button>
+            </span>
 
         </p>
         <p id="komneteRenewalError" role="alert" hidden>Не удалось сохранить продление. Попробуйте ещё раз.</p>
@@ -2312,42 +2335,202 @@ if (isset($komneteAmounts['items']['travel'])) {
                 var certificateDate = document.getElementById('dataproda');
                 var deliveryDate = document.getElementById('datasert');
                 var error = document.getElementById('komneteRenewalError');
-                var $controls = $(type).add(certificateDate).add(deliveryDate);
+                var $controls = $(type).add('.komnete-renewal-date :input');
                 var savedType = type.value;
+                var requests = $.Deferred().resolve().promise();
 
                 function updateFields() {
                     document.getElementById('dataprods').hidden = type.value !== 'Сертификат' && type.value !== 'Сер/Пос';
                     document.getElementById('dataprodp').hidden = type.value !== 'Поставка' && type.value !== 'Сер/Пос';
                 }
 
+                var invoiceRand = <?php echo json_encode(isset($_GET['rand']) ? (string)$_GET['rand'] : '', JSON_HEX_TAG); ?>;
+
                 function saveRenewal(data) {
-                    error.hidden = true;
-                    $controls.prop('disabled', true);
-                    data.rand = <?php echo json_encode(isset($_GET['rand']) ? (string)$_GET['rand'] : '', JSON_HEX_TAG); ?>;
-                    return $.ajax({url: 'pusya.php', data: data, cache: false})
-                        .fail(function () { error.hidden = false; })
-                        .always(function () { $controls.prop('disabled', false); });
+                    function send() { return sendRenewal(data); }
+                    requests = requests.then(send, send);
+                    return requests;
                 }
+
+                function sendRenewal(data) {
+                    data.rand = invoiceRand;
+                    error.hidden = true;
+                    var result = $.Deferred();
+                    fetch('pusya.php?' + new URLSearchParams(data).toString(), {
+                        credentials: 'same-origin', cache: 'no-store', keepalive: true
+                    }).then(function (response) {
+                        if (!response.ok || response.redirected) throw new Error('Не удалось сохранить продление');
+                        result.resolve();
+                    }).catch(function () {
+                        error.hidden = false;
+                        result.reject();
+                    });
+                    return result.promise();
+                }
+
+                function parseRenewalDate(value) {
+                    var text = value.trim();
+                    if (!text) return '';
+                    var date = /^(\d{2})(\.?)(\d{2})\2([1-9]\d{3})$/.exec(text);
+                    if (!date) return null;
+                    var iso = date[4] + '-' + date[3] + '-' + date[1];
+                    var parsed = new Date(iso);
+                    return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === iso ? iso : null;
+                }
+
+                function displayRenewalDate(iso) {
+                    return iso ? iso.split('-').reverse().join('.') : '';
+                }
+
+                function formatRenewalInput(input, event) {
+                    var inputType = event.inputType || '';
+                    if (event.isComposing || inputType === 'insertFromPaste' || !/^[0-9.]*$/.test(input.value)) return;
+                    var text = input.value;
+                    var digits = text.replace(/\./g, '');
+                    if (digits.length > 8) return;
+                    var groups = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)];
+                    var formatted = groups.filter(Boolean).join('.');
+                    var deleting = inputType.indexOf('delete') === 0;
+                    var atEnd = input.selectionStart === text.length;
+                    if (atEnd && !deleting && (digits.length === 2 || digits.length === 4)) formatted += '.';
+                    if (formatted === text) return;
+
+                    var digitsBeforeCursor = text.slice(0, input.selectionStart).replace(/\./g, '').length;
+                    var cursor = 0;
+                    while (digitsBeforeCursor > 0) {
+                        if (formatted[cursor] !== '.') digitsBeforeCursor--;
+                        cursor++;
+                    }
+                    if (atEnd) cursor = formatted.length;
+                    input.value = formatted;
+                    input.setSelectionRange(cursor, cursor);
+                }
+
+                function bindDate(input, field) {
+                    var picker = document.getElementById(input.id + '-calendar');
+                    var openPicker = input.parentNode.querySelector('[data-renewal-calendar]');
+                    var saved = picker.value;
+                    input.value = displayRenewalDate(saved);
+                    var scheduled = null;
+                    var pending = [];
+                    var nextVersion = 0;
+                    var savedVersion = 0;
+                    var sentOnExit = null;
+
+                    function save(closing) {
+                        var value = parseRenewalDate(input.value);
+                        if (value === null) {
+                            input.setAttribute('aria-invalid', 'true');
+                            return;
+                        }
+                        input.removeAttribute('aria-invalid');
+                        input.value = displayRenewalDate(value);
+                        if (closing && sentOnExit === value) return;
+                        if (scheduled && scheduled.value === value && !closing) return;
+                        if (pending.length ? pending[pending.length - 1].value === value : value === saved) {
+                            scheduled = null;
+                            return;
+                        }
+
+                        var edit = {value: value, version: ++nextVersion};
+                        scheduled = edit;
+                        function send() {
+                            if (scheduled !== edit) return;
+                            scheduled = null;
+                            var expected = [saved].concat(pending.map(function (item) { return item.value; }));
+                            pending.push(edit);
+                            return sendRenewal({tip: field, tel: value, renewal_type: type.value,
+                                renewal_expected: JSON.stringify(expected)})
+                                .done(function () {
+                                    if (edit.version > savedVersion) {
+                                        savedVersion = edit.version;
+                                        saved = value;
+                                    }
+                                }).always(function () {
+                                    pending = pending.filter(function (item) { return item !== edit; });
+                                });
+                        }
+                        if (closing) {
+                            sentOnExit = value;
+                            send();
+                        } else requests = requests.then(send, send);
+                    }
+
+                    $(input).on('blur', function () { save(false); }).on('input', function (event) {
+                        formatRenewalInput(input, event.originalEvent || event);
+                        sentOnExit = null;
+                        input.removeAttribute('aria-invalid');
+                    }).on('keydown', function (event) {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            input.blur();
+                        }
+                    });
+
+                    $(openPicker).on('click', function () {
+                        var value = parseRenewalDate(input.value);
+                        picker.value = value === null ? saved : value;
+                        if (typeof picker.showPicker === 'function') {
+                            try {
+                                picker.showPicker();
+                                return;
+                            } catch (error) {}
+                        }
+                        picker.classList.remove('sr-only');
+                        picker.removeAttribute('tabindex');
+                        picker.focus();
+                    });
+                    $(picker).on('change', function () {
+                        if (!picker.validity.valid) return;
+                        input.value = displayRenewalDate(picker.value);
+                        sentOnExit = null;
+                        save(false);
+                    });
+
+                    return {
+                        flush: function () { save(true); },
+                        resetExit: function () { sentOnExit = null; },
+                        clear: function () {
+                            input.value = '';
+                            input.removeAttribute('aria-invalid');
+                            saved = '';
+                            sentOnExit = null;
+                            scheduled = null;
+                        }
+                    };
+                }
+
+                var certificate = bindDate(certificateDate, 'dataprod');
+                var delivery = bindDate(deliveryDate, 'datasert');
+
+                function flushDates() {
+                    certificate.flush();
+                    delivery.flush();
+                }
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'hidden') flushDates();
+                    else {
+                        certificate.resetExit();
+                        delivery.resetExit();
+                    }
+                });
+                window.addEventListener('pagehide', flushDates);
+                window.addEventListener('voovi:invoice-closing', flushDates);
 
                 $(type).on('change', function () {
                     var value = type.value;
+                    $controls.prop('disabled', true);
                     saveRenewal({tip: 'tipprod', tel: value}).done(function () {
                         savedType = value;
                         if (value === '') {
-                            certificateDate.value = '';
-                            deliveryDate.value = '';
+                            certificate.clear();
+                            delivery.clear();
                         }
                         updateFields();
                     }).fail(function () {
                         type.value = savedType;
                         updateFields();
-                    });
-                });
-                $(certificateDate).on('change', function () {
-                    saveRenewal({tip: 'dataprod', tel: this.value, renewal_type: type.value});
-                });
-                $(deliveryDate).on('change', function () {
-                    saveRenewal({tip: 'datasert', tel: this.value, renewal_type: type.value});
+                    }).always(function () { $controls.prop('disabled', false); });
                 });
                 updateFields();
             }(jQuery));

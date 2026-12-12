@@ -6,7 +6,7 @@ session_start();
 $rand = isset($_GET['rand']) ? $_GET['rand'] : '';
 list($user, $invoice) = kontur_context($rand);
 $action = isset($_GET['action']) ? $_GET['action'] : 'state';
-$methods = array('state' => 'GET', 'status' => 'GET', 'catalog' => 'GET', 'availability' => 'GET', 'account' => 'POST', 'subscriber' => 'POST', 'calculate' => 'POST', 'issue' => 'POST', 'search' => 'GET', 'attach' => 'POST', 'detach' => 'POST', 'documents' => 'GET', 'document-pdf' => 'POST', 'document-send' => 'POST');
+$methods = array('state' => 'GET', 'status' => 'GET', 'catalog' => 'GET', 'availability' => 'GET', 'account' => 'POST', 'subscriber' => 'POST', 'package-action' => 'POST', 'calculate' => 'POST', 'issue' => 'POST', 'search' => 'GET', 'attach' => 'POST', 'detach' => 'POST', 'documents' => 'GET', 'document-pdf' => 'POST', 'document-send' => 'POST');
 if (!is_string($action) || !isset($methods[$action]) || $_SERVER['REQUEST_METHOD'] !== $methods[$action]) {
     kontur_fail('Неверное действие или метод', 405);
 }
@@ -18,6 +18,10 @@ if ($methods[$action] === 'POST') {
 }
 if (empty($user['secret_token']) || preg_match('/[\r\n]/', $user['secret_token'])) {
     kontur_fail('У пользователя не настроен доступ к API Voovi', 403);
+}
+$pendingPackageAction = isset($_SESSION['kontur_pending_package'][$rand]) ? $_SESSION['kontur_pending_package'][$rand] : array();
+if ($pendingPackageAction && in_array($action, array('calculate', 'issue', 'attach', 'account', 'subscriber'), true)) {
+    kontur_fail('Сначала подтвердите операцию с пакетом Контура.', 409);
 }
 session_write_close();
 $base = rtrim(getenv('api_s_voovi') ?: 'https://s.voovi.ru', '/');
@@ -33,6 +37,15 @@ if ($action === 'availability') {
 }
 $body = $methods[$action] === 'POST' ? file_get_contents('php://input', false, null, 0, 262145) : '';
 if (strlen($body) > 262144) { kontur_fail('Слишком большой состав счёта', 413); }
+if ($action === 'package-action') {
+    $payload = json_decode($body, true);
+    if (!$pendingPackageAction || !is_array($payload) ||
+        !isset($payload['action'], $payload['package_id']) ||
+        $payload['action'] !== $pendingPackageAction['kontur_action'] ||
+        $payload['package_id'] !== $pendingPackageAction['kontur_package']) {
+        kontur_fail('Откройте операцию из карты продуктов.', 409);
+    }
+}
 $ctx = stream_context_create(array('http' => array(
     'method' => $methods[$action],
     'header' => "Authorization: ".$user['secret_token']."\r\nContent-Type: application/json\r\nAccept: application/json\r\n",
@@ -65,6 +78,11 @@ if (!is_array($decoded)) {
         ? 'Не удалось получить результат выставления. Проверьте сохранённое состояние; повторно счёт не отправляйте.'
         : 'Не удалось получить данные для расчёта. Счёт этим действием не выставлялся. Попробуйте ещё раз или обратитесь к администратору.';
     kontur_fail($message, 502);
+}
+if ($action === 'package-action' && $status === 200) {
+    session_start();
+    unset($_SESSION['kontur_pending_package'][$rand]);
+    session_write_close();
 }
 http_response_code($status);
 echo json_encode($decoded, JSON_UNESCAPED_UNICODE);

@@ -2,7 +2,7 @@
 require_once __DIR__.'/../invoice_agency.php';
 // Подключается только из scratch-suite: проверяем реальный POST-блок myogrn.php.
 foreach (array('gen','tell','agent','oplachen','date_op','akt_date','doljen','doljenop',
-    'gotov','status','tipprod','dataprod','datasert','date_schet','custom_metadata','datebron') as $field) {
+    'gotov','status','otk','tipprod','dataprod','datasert','date_schet','custom_metadata','datebron') as $field) {
     identity_test_query('ALTER TABLE schet ADD COLUMN `'.$field.'` TEXT NULL');
 }
 identity_test_query('ALTER TABLE av ADD COLUMN rand VARCHAR(366)');
@@ -244,18 +244,30 @@ foreach (array('god','filial','otdel','nomer','ogrn') as $field) {
 }
 identity_test_query("ALTER TABLE av ADD COLUMN sht_usl VARCHAR(366) NOT NULL DEFAULT ''");
 $numbers = array(); $rands = array();
-foreach (array(array('',''), array('s-fixture',''),
-    array('INV-2026/42','https://supplier.example/invoices/42'),
-    array('4','https://supplier.example/invoices/4')) as $index=>$external) {
+$renewalSources = array();
+$creationCases = array(
+    array('', '', false, false, ''),
+    array('s-fixture', '', true, false, ''),
+    array('INV-2026/42', 'https://supplier.example/invoices/42', false, false, ''),
+    array('4', 'https://supplier.example/invoices/4', false, true, ''),
+    array('5', 'https://supplier.example/invoices/5', false, true, 'rebuy'),
+    array('6', '', true, true, 'renew'),
+    array('7', '', true, true, 'early_renew'),
+    array('8', '', false, true, 'change'),
+);
+foreach ($creationCases as $index=>$case) {
+    list($externalNumber, $externalUrl, $isRenewal, $creatingKonturInvoice, $packageAction) = $case;
     $beforeId = (int)identity_test_scalar('SELECT MAX(id) FROM schet');
-    $isRenewal = $index === 1;
-    $creatingKonturInvoice = $index === 3;
-    $previousNumber = $index > 0 ? $numbers[0] : '';
-    $create = array('get'=>array('id'=>'1','parent'=>'1','tip'=>'1','ogrn'=>'1'),
+    $packageSelection = $packageAction !== '' ? array('kontur_action'=>$packageAction,
+        'kontur_package'=>'66666666-6666-4666-8666-666666666666') : array();
+    $scope = 'myogrn.php:1:1'.($packageSelection ? ':'.implode(':', $packageSelection) : '');
+    $previousNumber = $renewalSources ? end($renewalSources) : '';
+    if ($isRenewal && $renewalSources) { array_pop($renewalSources); }
+    $create = array('get'=>array('id'=>'1','parent'=>'1','tip'=>'1','ogrn'=>'1') + $packageSelection,
         'post'=>array('submitsch'=>$creatingKonturInvoice ? 'kontur' : 'save',
-            'creation_token'=>voovi_schet_form_token('myogrn.php:1:1',$actionUser),
+            'creation_token'=>voovi_schet_form_token($scope,$actionUser),
             '55'=>'1','56'=>'1','input55'=>'2','input56'=>'3','aallsumm'=>'99999','skidka'=>'10',
-            'nomerschetks'=>$external[0],'url'=>$external[1],'priceks'=>$creatingKonturInvoice ? 'not a price' : '1500',
+            'nomerschetks'=>$externalNumber,'url'=>$externalUrl,'priceks'=>$creatingKonturInvoice ? 'not a price' : '1500',
             'schet_mode'=>$isRenewal ? '2' : '1','nsold'=>$previousNumber,
             'dog'=>'1','agent'=>'0','tel'=>'fixture','goroddd'=>'0','kvogorod'=>'1','kol_opis'=>'0','sos_opis'=>'0'));
     if ($creatingKonturInvoice) {
@@ -264,26 +276,51 @@ foreach (array(array('',''), array('s-fixture',''),
     } elseif ($index === 2) {
         $create['post']['agency_other_supplier'] = '1';
     }
+    if ($isRenewal && !$creatingKonturInvoice) {
+        $create['get']['tip'] = '12';
+        $create['get']['from'] = 'savoir-products';
+        $refusedId = (int)identity_test_scalar("SELECT MAX(id) FROM schet WHERE ns='".mysql_real_escape_string($previousNumber)."'");
+        identity_test_query("UPDATE schet SET cher='1' WHERE id=".$refusedId);
+        $blocked = $runEdit($create);
+        identity_test_require(strpos($blocked, 'По этому счёту оформлен отказ') !== false &&
+            (int)identity_test_scalar('SELECT MAX(id) FROM schet') === $beforeId,
+            'POST позволил продлить счёт с отказом в одной из позиций');
+        identity_test_query("UPDATE schet SET cher='0' WHERE id=".$refusedId);
+        identity_test_query("UPDATE schet SET akt='1',dateotkaz='2026-11-11',ktootkaz='3'
+            WHERE ns='".mysql_real_escape_string($previousNumber)."'");
+        $blockedInGeneralForm = false;
+        try {
+            voovi_schet_previous_rand($previousNumber, 1, 1);
+        } catch (VooviSchetException $error) {
+            $blockedInGeneralForm = true;
+        }
+        identity_test_require($blockedInGeneralForm, 'Обычная форма приняла счёт с отказом вне карты Savoir');
+    }
     $output = $runEdit($create);
     identity_test_require(strpos($output,'schetSaveError') === false && strpos($output,'window.location.href') !== false,
-        'Новый PHP-счёт не создан: '.$external[0]);
+        'Новый PHP-счёт не создан: '.$externalNumber);
     $query = identity_test_query('SELECT * FROM schet WHERE id>'.$beforeId.' ORDER BY id');
     identity_test_require(mysql_num_rows($query) === 2, 'Новый PHP-счёт потерял тарифные строки');
     $first = mysql_fetch_assoc($query); $second = mysql_fetch_assoc($query);
+    if (!$isRenewal && $packageAction === '') { $renewalSources[] = $first['ns']; }
     identity_test_require($first['ns'] !== '' && $first['ns'] === $second['ns'] && $first['rand'] === $second['rand'],
         'PHP-счёт не получил один сохранённый номер и rand');
     foreach (array($first,$second) as $row) {
         identity_test_require($row['prodlen'] === ($isRenewal ? '1' : '0') &&
             $row['shetold'] === ($isRenewal ? $previousNumber : ''),
             'Режим счёта, предыдущий счёт и признак продления расходятся');
-        identity_test_require($row['nomerschetks'] === ($creatingKonturInvoice ? '' : $external[0]) &&
-            $row['url'] === ($creatingKonturInvoice ? '' : $external[1]) &&
+        identity_test_require($row['nomerschetks'] === ($creatingKonturInvoice ? '' : $externalNumber) &&
+            $row['url'] === ($creatingKonturInvoice ? '' : $externalUrl) &&
             $row['priceks'] === ($creatingKonturInvoice ? '' : '1500') && $row['price'] === '720.00' && $row['kto'] === '3',
             'PHP-счёт изменил внешние реквизиты, сумму или автора');
         $cost = json_decode($row['summa'], true);
         identity_test_require(is_array($cost) && $cost['v'] === 1 && $cost['p'] === $row['prod'] &&
             $cost['a'] === ($row['prod'] === '55' ? '180.00' : '540.00'),
             'Создание PHP-счёта не сохранило стоимость строки');
+    }
+    if ($packageSelection) {
+        identity_test_require(strpos($output, 'fixture-pending-package:'.$first['rand']) !== false,
+            'Сохранение услуг Savoir потеряло выбранный пакет Контура');
     }
     $createdRandSql = mysql_real_escape_string($first['rand']);
     identity_test_require((int)identity_test_scalar("SELECT COUNT(*) FROM document_data WHERE rand='".$createdRandSql."'") === 1,
@@ -308,8 +345,16 @@ foreach (array(array('',''), array('s-fixture',''),
     $runEdit($create);
     identity_test_require(identity_test_scalar('SELECT COUNT(*) FROM schet') === $count,
         'Повтор нового PHP POST создал дубликат счёта');
+    if ($isRenewal && !$creatingKonturInvoice) {
+        identity_test_require(strpos($output, 'products=savoir') !== false, 'Продление не вернуло в карту Savoir');
+        $create['post']['creation_token'] = voovi_schet_form_token($scope, $actionUser);
+        $duplicate = $runEdit($create);
+        identity_test_require(strpos($duplicate, 'На продление этого счёта уже выставлен новый счёт') !== false &&
+            identity_test_scalar('SELECT COUNT(*) FROM schet') === $count,
+            'Вторая форма из карты Savoir создала повторное продление');
+    }
     $numbers[] = $first['ns']; $rands[] = $first['rand'];
 }
-identity_test_require(count(array_unique($numbers)) === 4 && count(array_unique($rands)) === 4,
+identity_test_require(count(array_unique($numbers)) === count($creationCases) && count(array_unique($rands)) === count($creationCases),
     'Разным новым PHP-счетам выданы одинаковые номер или rand');
 echo "Actual PHP invoice creation: manual supplier details, new Kontur invoice and repeat POST — OK\n";

@@ -1,31 +1,10 @@
+<link rel="stylesheet" href="/css/company-invoice-actions-trigger.css">
 <style>
     #myTable1 .company-invoice-actions-cell {
         width: 36px !important;
         text-align: center !important;
         vertical-align: middle;
     }
-    .company-invoice-actions-trigger {
-        display: inline-grid;
-        place-items: center;
-        width: 28px;
-        height: 28px;
-        padding: 0;
-        border: 1px solid #c9dbe9;
-        border-radius: 6px;
-        background: #f1f7fc;
-        color: #16527d;
-    }
-    .company-invoice-actions-icon {
-        display: inline-block;
-        width: 3px;
-        height: 3px;
-        border-radius: 50%;
-        background: currentColor;
-        box-shadow: -5px 0 currentColor, 5px 0 currentColor;
-        vertical-align: middle;
-    }
-    .company-invoice-actions-trigger:hover { background: #e2f0fa; }
-    .company-invoice-actions-trigger:focus-visible { outline: 2px solid #246f9f; outline-offset: 2px; }
     #companyInvoiceActionsTitle:focus { outline: none; }
     #companyInvoiceActionsDialog [data-action-organization] { font-weight: 600; color: #263746; overflow-wrap: anywhere; }
     .company-invoice-action-options { display: grid; gap: 8px; padding: 20px 24px; }

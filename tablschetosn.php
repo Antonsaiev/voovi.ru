@@ -4,6 +4,7 @@ require_once 'schet_identity.php';
 require_once 'company_invoice_filters.php';
 require_once __DIR__.'/invoice_reminder_settings.php';
 require_once __DIR__.'/product_icon.php';
+require_once __DIR__.'/invoice_renewal_icons.php';
 list($_GET['ds'], $_GET['df']) = company_invoice_period(isset($_GET['ds']) ? $_GET['ds'] : '', isset($_GET['df']) ? $_GET['df'] : '');
 $_GET['ogr'] = isset($_GET['ogr']) ? (string)(int)$_GET['ogr'] : '0';
 $showAll = isset($_GET['tipi']) && $_GET['tipi'] === 'all';
@@ -41,7 +42,28 @@ function company_invoice_reminder_cell($invoice, $user)
     <?php
 }
 
-function company_invoice_link_cells($invoice)
+function company_invoice_number_line($number, $url, $label)
+{
+    $number = trim((string)$number);
+    $hasNumber = $number !== '' && $number !== '0';
+    if (!$hasNumber && $url === '') { return; }
+    $text = htmlspecialchars($hasNumber ? $number : $label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $title = htmlspecialchars($hasNumber ? $label.' '.$number : $label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    ?>
+    <span class="invoice-number-line">
+        <?php if ($url !== '') { ?>
+            <a href="<?php echo htmlspecialchars($url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="<?php echo $title; ?>"><?php echo $text; ?></a>
+        <?php } else { ?>
+            <span title="<?php echo $title; ?>"><?php echo $text; ?></span>
+        <?php } ?>
+        <?php if ($hasNumber) { ?>
+            <button type="button" class="invoice-number-copy" data-copy-invoice-number="<?php echo $text; ?>" aria-label="Копировать номер счёта <?php echo $text; ?>" title="Копировать номер счёта"><span class="invoice-number-copy-icon" aria-hidden="true"></span></button>
+        <?php } ?>
+    </span>
+    <?php
+}
+
+function company_invoice_numbers_cell($invoice, $style)
 {
     $cardUrl = VOOVI_MAIN_URL.'/komnete.php?'.http_build_query(array(
         'id' => 1,
@@ -57,9 +79,15 @@ function company_invoice_link_cells($invoice)
     ));
     $supplierUrl = trim((string)$invoice['url']);
     $supplierScheme = strtolower((string)parse_url($supplierUrl, PHP_URL_SCHEME));
+    if (!in_array($supplierScheme, array('http', 'https'), true) || !filter_var($supplierUrl, FILTER_VALIDATE_URL)) {
+        $supplierUrl = '';
+    }
+    $supplierNumber = preg_replace('/^(?:сч[её]т\s*)?№\s*/iu', '', trim((string)$invoice['nomerschetks']));
     ?>
-    <td class="schet-action-cell"><a href="<?php echo htmlspecialchars($cardUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Карточка счёта Voovi" aria-label="Карточка счёта Voovi"><img src="/css/invoice-card.svg" width="20" height="20" alt=""></a></td>
-    <td class="schet-action-cell"><?php if (in_array($supplierScheme, array('http', 'https'), true) && filter_var($supplierUrl, FILTER_VALIDATE_URL)) { ?><a href="<?php echo htmlspecialchars($supplierUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Счёт поставщика" aria-label="Счёт поставщика"><img src="/css/supplier-invoice.svg" width="20" height="20" alt=""></a><?php } ?></td>
+    <td class="invoice-number-cell" data-schet-account-ready="1" style="<?php echo htmlspecialchars($style, ENT_QUOTES, 'UTF-8'); ?>">
+        <?php company_invoice_number_line($invoice['ns'], $cardUrl, 'Карточка счёта Voovi'); ?>
+        <?php company_invoice_number_line($supplierNumber, $supplierUrl, 'Счёт поставщика'); ?>
+    </td>
     <?php
 }
 
@@ -259,9 +287,11 @@ if ($_GET['tip'] === 'prod' && $_GET['tipi'] === '2') {
 <tr value="<?php echo $res['id'];?>"class="schetprodlenie">
 <?php $h++; $lastRenewal = (string)$res['rand']; ?>
 <td><?php echo isset($renewalQueuePage) ? $offset + $h : $h; ?></td>
-<td style="background:#C1BBBB;"><?echo $res['ns'];?><p><?echo $res['nomerschetks'];?></p></td>
-<td class="schet-waiting-cell" title="Ожидаем дату счёта" aria-label="Ожидаем дату счёта"><span class="icon-clock" aria-hidden="true"></span></td>
-<td class="schet-waiting-cell" title="Ожидаем номер счёта" aria-label="Ожидаем номер счёта"><span class="icon-clock" aria-hidden="true"></span></td>
+<?php company_invoice_numbers_cell($res, 'background:#C1BBBB;'); ?>
+<?php if (!isset($renewalQueuePage)) { ?>
+    <td class="schet-waiting-cell" title="Ожидаем дату счёта" aria-label="Ожидаем дату счёта"><span class="icon-clock" aria-hidden="true"></span></td>
+    <td class="schet-waiting-cell" title="Ожидаем номер счёта" aria-label="Ожидаем номер счёта"><span class="icon-clock" aria-hidden="true"></span></td>
+<?php } ?>
 <td><?echo $res['inn'];?></td>
 <td><?echo $res['kpp'];?></td>
 <td style="width: 30%;"><?echo $res['ogrn'];?></td>
@@ -276,7 +306,6 @@ if ($_GET['tip'] === 'prod' && $_GET['tipi'] === '2') {
 <td style="width: 7%;"><?echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($res, $invoiceActionUser); ?>
 <?php company_invoice_action_cell($res, $invoiceActionUser, true); ?>
-<?php company_invoice_link_cells($res); ?>
 </tr>
 <?php
     endwhile;
@@ -425,12 +454,27 @@ body > .schet-table-scroll {
     width: 68px !important;
 }
 .schet-table .schet-invoice-number-col {
-    width: 80px !important;
+    width: 140px !important;
     font-size: 13px !important;
 }
 .schet-table .schet-old-invoice-col {
-    width: 120px !important;
+    width: 140px !important;
     font-size: 13px !important;
+}
+.schet-table td.invoice-number-cell {
+    overflow: visible;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.schet-table .invoice-number-line { grid-template-columns: minmax(0, 1fr) 24px; }
+.schet-table .invoice-number-line > :is(a, span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.schet-table .invoice-number-line > a:focus:not(:focus-visible) {
+    outline: none;
+    text-decoration: none;
 }
 .schet-table .schet-inn-col {
     width: 104px !important;
@@ -468,17 +512,6 @@ body > .schet-table-scroll {
     width: 20px;
     height: 20px;
     flex: none;
-}
-.schet-type-delivery {
-    color: #315d96;
-    --schet-type-icon-fill: #dceaff;
-}
-.schet-type-certificate {
-    color: #29745b;
-    --schet-type-icon-fill: #dff4e9;
-}
-.schet-type-icon-surface {
-    fill: var(--schet-type-icon-fill);
 }
 .schet-table .schet-sum-col {
     width: 36px !important;
@@ -558,37 +591,13 @@ body > .schet-table-scroll {
     text-overflow: ellipsis;
     vertical-align: middle;
 }
-.schet-table th:nth-last-child(-n+3),
-.schet-table td:nth-last-child(-n+3),
+.schet-table .company-invoice-actions-cell,
 .schet-table th:first-child,
 .schet-table td:first-child {
     width: 28px !important;
     padding-left: 2px !important;
     padding-right: 2px !important;
     text-align: center;
-}
-#myTable1 .schet-action-cell {
-    padding: 4px 0 !important;
-    text-align: center !important;
-    vertical-align: middle;
-}
-#myTable1 .schet-action-cell > :is(a, .tablesorter-header-inner) {
-    display: flex;
-    width: 24px;
-    height: 24px;
-    margin: 0 auto;
-    align-items: center;
-    justify-content: center;
-}
-#myTable1 .schet-action-cell > a {
-    border-radius: 6px;
-}
-#myTable1 .schet-action-cell > a:hover {
-    background: #e7eef9;
-}
-#myTable1 .schet-action-cell > a:focus-visible {
-    outline: 2px solid #315d96;
-    outline-offset: -2px;
 }
 .schet-table p {
     margin: 1px 0;
@@ -617,8 +626,10 @@ body > .schet-table-scroll {
 {?>
 <th>Старый № счета</th>
 <?}?>
-<th>дата счета</th>
-<th>№ счета</th>
+<?php if (!isset($renewalQueuePage)) { ?>
+    <th>дата счета</th>
+    <th>№ счета</th>
+<?php } ?>
 <th>инн</th>
 <th>кпп</th>
 <th class="schet-name-col">наименование</th>
@@ -631,8 +642,6 @@ body > .schet-table-scroll {
 <th>менеджер</th>
 <th class="invoice-reminder-column">Напоминание</th>
 <th class="company-invoice-actions-cell sorter-false" aria-label="Действия по счёту" title="Действия по счёту"><span class="company-invoice-actions-icon" aria-hidden="true"></span></th>
-<th class="schet-action-cell sorter-false" title="Карточка счёта Voovi" aria-label="Карточка счёта Voovi"><img src="/css/invoice-card.svg" width="20" height="20" alt=""></th>
-<th class="schet-action-cell sorter-false" title="Счёт поставщика" aria-label="Счёт поставщика"><img src="/css/supplier-invoice.svg" width="20" height="20" alt=""></th>
     
 </tr>
 </thead>
@@ -652,7 +661,7 @@ while($res = mysql_fetch_assoc($r))  : ?>
 <td style="
     width: 4%;background:#C1BBBB;
 "><?echo $res['prodschet'];?></td>
-<td style="background:#C1BBBB;"><?echo $res['shetold'];?></td>
+<?php company_invoice_numbers_cell($res, 'background:#C1BBBB;'); ?>
 <td><?echo $res['inn'];?></td>
 <td><?echo $res['kpp'];?></td>
 <td style="width: 30%;"><?echo $res['ogrn'];?></td>
@@ -665,7 +674,6 @@ while($res = mysql_fetch_assoc($r))  : ?>
 <td style="width: 7%;"><?echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($res, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($res, $invoiceActionUser, true); ?>
-<?php company_invoice_link_cells($res); ?>
 <?if( $res['tipprod']=='Сер/Пос')
 {
 	echo'</tr>';
@@ -676,9 +684,7 @@ while($res = mysql_fetch_assoc($r))  : ?>
 	echo'<td style="background:#C1BBBB;">';
 	echo $res['prodschet'];
 	echo'</td>';
-	echo'<td style="background:#C1BBBB;">';
-	echo $res['shetold'];
-	echo'</td>';
+	company_invoice_numbers_cell($res, 'background:#C1BBBB;');
 	echo'<td>';
 	echo $res['inn'];
 	echo'</td>';
@@ -709,7 +715,6 @@ while($res = mysql_fetch_assoc($r))  : ?>
 	echo'</td>';
 	company_invoice_reminder_cell($res, $invoiceActionUser);
 	echo '<td></td>';
-	company_invoice_link_cells($res);
 	echo'</tr>';
 }else{?>
 </tr>
@@ -758,7 +763,7 @@ $(function() {
 var dat=document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML;
 document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
 </script>
-<td style="background:#C1E5FB;"><?php echo $ress['ns'];?><?if($ress['nomerschetks']!=''){?><p><?php echo $ress['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($ress, 'background:#C1E5FB;'); ?>
 <td><?echo $ress['inn'];?></td>
 <td><?echo $ress['kpp'];?></td>
 <td style="width: 30%;"><?echo $ress['ogrn'];?></td>
@@ -772,7 +777,6 @@ document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.
 <td style="width: 7%;"><?echo $ress['f_name'].' '.mb_substr($ress['l_name'],0,1,'UTF-8'),'. '.mb_substr($ress['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($ress, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($ress, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($ress); ?>
 </tr>
 
 <?php endwhile; ?>
@@ -807,7 +811,7 @@ $(function() {
 var dat=document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML;
 document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.').reverse().join('.');
 </script>
-<td style="background:#C1E5FB;"><?php echo $ress['ns'];?><?if($ress['nomerschetks']!=''){?><p><?php echo $ress['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($ress, 'background:#C1E5FB;'); ?>
 <td><?echo $ress['inn'];?></td>
 <td><?echo $ress['kpp'];?></td>
 <td style="width: 30%;"><?echo $ress['ogrn'];?></td>
@@ -829,7 +833,6 @@ document.getElementById('datasch<?echo $ress['rand'];?>').innerHTML=dat.split('.
 <?php company_invoice_reminder_cell($ress, $invoiceActionUser); ?>
 </td>
     <?php company_invoice_action_cell($ress, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($ress); ?>
 </tr>
 
 
@@ -854,7 +857,7 @@ else
 
 <td><?echo $h;?></td>
 <td style="background:#FFF850;"><?php echo $reso['d'].".".$reso['m'].".".$reso['y'];?></td>
-<td style="background:#FFF850;"><?php echo $reso['ns'];?><?if($reso['nomerschetks']!=''){?><p><?php echo $reso['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($reso, 'background:#FFF850;'); ?>
 <td><?echo $reso['inn'];?></td>
 <td><?echo $reso['kpp'];?></td>
 <td style="width: 30%;"><?echo $reso['ogrn'];?></td>
@@ -939,7 +942,6 @@ if ($reso['status']=='49'){
 <td style="width: 7%;"><?echo $reso['f_name'].' '.mb_substr($reso['l_name'],0,1,'UTF-8'),'. '.mb_substr($reso['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($reso, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($reso, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($reso); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -962,7 +964,7 @@ else
 
 <td><?echo $h;?></td>
 <td style="background:#FFF850;"><?php echo $reso['d'].".".$reso['m'].".".$reso['y'];?></td>
-<td style="background:#FFF850;"><?php echo $reso['ns'];?><?if($reso['nomerschetks']!=''){?><p><?php echo $reso['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($reso, 'background:#FFF850;'); ?>
 <td><?echo $reso['inn'];?></td>
 <td><?echo $reso['kpp'];?></td>
 <td style="width: 30%;"><?echo $reso['ogrn'];?></td>
@@ -1044,7 +1046,6 @@ if ($reso['status']=='49'){
 <td style="width: 7%;"><?echo $reso['f_name'].' '.mb_substr($reso['l_name'],0,1,'UTF-8'),'. '.mb_substr($reso['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($reso, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($reso, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($reso); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
@@ -1057,7 +1058,7 @@ while($respos = mysql_fetch_assoc($rpos))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#E9C3FB;"><?php echo $respos['d'].".".$respos['m'].".".$respos['y'];?></td>
-<td style="background:#E9C3FB;"><?php echo $respos['ns'];?><?if($respos['nomerschetks']!=''){?><p><?php echo $respos['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($respos, 'background:#E9C3FB;'); ?>
 <td><?echo $respos['inn'];?></td>
 <td><?echo $respos['kpp'];?></td>
 <td style="width: 30%;"><?echo $respos['ogrn'];?></td>
@@ -1070,7 +1071,6 @@ while($respos = mysql_fetch_assoc($rpos))  : ?>
 <td style="width: 7%;"><?echo $respos['f_name'].' '.mb_substr($respos['l_name'],0,1,'UTF-8'),'. '.mb_substr($respos['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($respos, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($respos, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($respos); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1083,7 +1083,7 @@ while($respos = mysql_fetch_assoc($rpos))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#E9C3FB;"><?php echo $respos['d'].".".$respos['m'].".".$respos['y'];?></td>
-<td style="background:#E9C3FB;"><?php echo $respos['ns'];?><?if($respos['nomerschetks']!=''){?><p><?php echo $respos['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($respos, 'background:#E9C3FB;'); ?>
 <td><?echo $respos['inn'];?></td>
 <td><?echo $respos['kpp'];?></td>
 <td style="width: 30%;"><?echo $respos['ogrn'];?></td>
@@ -1096,7 +1096,6 @@ while($respos = mysql_fetch_assoc($rpos))  : ?>
 <td style="width: 7%;"><?echo $respos['f_name'].' '.mb_substr($respos['l_name'],0,1,'UTF-8'),'. '.mb_substr($respos['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($respos, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($respos, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($respos); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1111,7 +1110,7 @@ while($resyv = mysql_fetch_assoc($ryv))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#FFB366;"><?php echo $resyv['d'].".".$resyv['m'].".".$resyv['y'];?></td>
-<td style="background:#FFB366;"><?php echo $resyv['ns'];?><?if($resyv['nomerschetks']!=''){?><p><?php echo $resyv['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resyv, 'background:#FFB366;'); ?>
 <td><?echo $resyv['inn'];?></td>
 <td><?echo $resyv['kpp'];?></td>
 <td style="width: 30%;"><?echo $resyv['ogrn'];?></td>
@@ -1142,7 +1141,6 @@ if ($resyv['status']=='51'){
 <td style="width: 7%;"><?echo $resyv['f_name'].' '.mb_substr($resyv['l_name'],0,1,'UTF-8'),'. '.mb_substr($resyv['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resyv, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resyv, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resyv); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1156,7 +1154,7 @@ while($resyv = mysql_fetch_assoc($ryv))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#FFB366;"><?php echo $resyv['d'].".".$resyv['m'].".".$resyv['y'];?></td>
-<td style="background:#FFB366;"><?php echo $resyv['ns'];?><?if($resyv['nomerschetks']!=''){?><p><?php echo $resyv['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resyv, 'background:#FFB366;'); ?>
 <td><?echo $resyv['inn'];?></td>
 <td><?echo $resyv['kpp'];?></td>
 <td style="width: 30%;"><?echo $resyv['ogrn'];?></td>
@@ -1187,7 +1185,6 @@ if ($resyv['status']=='51'){
 <td style="width: 7%;"><?echo $resyv['f_name'].' '.mb_substr($resyv['l_name'],0,1,'UTF-8'),'. '.mb_substr($resyv['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resyv, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resyv, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resyv); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
@@ -1201,7 +1198,7 @@ while($resrna = mysql_fetch_assoc($rna))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#85D6D1;"><?php echo $resrna['d'].".".$resrna['m'].".".$resrna['y'];?></td>
-<td style="background:#85D6D1;"><?php echo $resrna['ns'];?><?if($resrna['nomerschetks']!=''){?><p><?php echo $resrna['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resrna, 'background:#85D6D1;'); ?>
 <td><?echo $resrna['inn'];?></td>
 <td><?echo $resrna['kpp'];?></td>
 <td style="width: 30%;"><?echo $resrna['ogrn'];?></td>
@@ -1233,7 +1230,6 @@ if ($resrna['status']=='60'){
 <td style="width: 7%;"><?echo $resrna['f_name'].' '.mb_substr($resrna['l_name'],0,1,'UTF-8'),'. '.mb_substr($resrna['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resrna, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resrna, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resrna); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1246,7 +1242,7 @@ while($resrna = mysql_fetch_assoc($rna))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#85D6D1;"><?php echo $resrna['d'].".".$resrna['m'].".".$resrna['y'];?></td>
-<td style="background:#85D6D1;"><?php echo $resrna['ns'];?><?if($resrna['nomerschetks']!=''){?><p><?php echo $resrna['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resrna, 'background:#85D6D1;'); ?>
 <td><?echo $resrna['inn'];?></td>
 <td><?echo $resrna['kpp'];?></td>
 <td style="width: 30%;"><?echo $resrna['ogrn'];?></td>
@@ -1278,7 +1274,6 @@ if ($resrna['status']=='60'){
 <td style="width: 7%;"><?echo $resrna['f_name'].' '.mb_substr($resrna['l_name'],0,1,'UTF-8'),'. '.mb_substr($resrna['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resrna, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resrna, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resrna); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
@@ -1291,7 +1286,7 @@ while($resatk = mysql_fetch_assoc($ratk))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#85D6A7;"><?php echo $resatk['d'].".".$resatk['m'].".".$resatk['y'];?></td>
-<td style="background:#85D6A7;"><?php echo $resatk['ns'];?><?if($resatk['nomerschetks']!=''){?><p><?php echo $resatk['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resatk, 'background:#85D6A7;'); ?>
 <td><?echo $resatk['inn'];?></td>
 <td><?echo $resatk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resatk['ogrn'];?></td>
@@ -1304,7 +1299,6 @@ while($resatk = mysql_fetch_assoc($ratk))  : ?>
 <td style="width: 7%;"><?echo $resatk['f_name'].' '.mb_substr($resatk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resatk['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resatk, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resatk, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resatk); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1317,7 +1311,7 @@ while($resatk = mysql_fetch_assoc($ratk))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#85D6A7;"><?php echo $resatk['d'].".".$resatk['m'].".".$resatk['y'];?></td>
-<td style="background:#85D6A7;"><?php echo $resatk['ns'];?><?if($resatk['nomerschetks']!=''){?><p><?php echo $resatk['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resatk, 'background:#85D6A7;'); ?>
 <td><?echo $resatk['inn'];?></td>
 <td><?echo $resatk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resatk['ogrn'];?></td>
@@ -1330,7 +1324,6 @@ while($resatk = mysql_fetch_assoc($ratk))  : ?>
 <td style="width: 7%;"><?echo $resatk['f_name'].' '.mb_substr($resatk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resatk['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resatk, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resatk, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resatk); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
@@ -1343,7 +1336,7 @@ while($resotk = mysql_fetch_assoc($rotk))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#FB9C9C;"><?php echo $resotk['d'].".".$resotk['m'].".".$resotk['y'];?></td>
-<td style="background:#FB9C9C;"><?php echo $resotk['ns'];?><?if($resotk['nomerschetks']!=''){?><p><?php echo $resotk['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resotk, 'background:#FB9C9C;'); ?>
 <td><?echo $resotk['inn'];?></td>
 <td><?echo $resotk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resotk['ogrn'];?></td>
@@ -1356,7 +1349,6 @@ while($resotk = mysql_fetch_assoc($rotk))  : ?>
 <td style="width: 7%;"><?echo $resotk['f_name'].' '.mb_substr($resotk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resotk['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resotk, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resotk, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resotk); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1370,7 +1362,7 @@ while($resotk = mysql_fetch_assoc($rotk))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#FB9C9C;"><?php echo $resotk['d'].".".$resotk['m'].".".$resotk['y'];?></td>
-<td style="background:#FB9C9C;"><?php echo $resotk['ns'];?><?if($resotk['nomerschetks']!=''){?><p><?php echo $resotk['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resotk, 'background:#FB9C9C;'); ?>
 <td><?echo $resotk['inn'];?></td>
 <td><?echo $resotk['kpp'];?></td>
 <td style="width: 30%;"><?echo $resotk['ogrn'];?></td>
@@ -1383,7 +1375,6 @@ while($resotk = mysql_fetch_assoc($rotk))  : ?>
 <td style="width: 7%;"><?echo $resotk['f_name'].' '.mb_substr($resotk['l_name'],0,1,'UTF-8'),'. '.mb_substr($resotk['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resotk, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resotk, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resotk); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
@@ -1396,7 +1387,7 @@ while($rescher = mysql_fetch_assoc($rcher))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#BC9B79;"><?php echo $rescher['d'].".".$rescher['m'].".".$rescher['y'];?></td>
-<td style="background:#BC9B79;"><?php echo $rescher['ns'];?><?if($rescher['nomerschetks']!=''){?><p><?php echo $rescher['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($rescher, 'background:#BC9B79;'); ?>
 <td><?echo $rescher['inn'];?></td>
 <td><?echo $rescher['kpp'];?></td>
 <td style="width: 30%;"><?echo $rescher['ogrn'];?></td>
@@ -1409,7 +1400,6 @@ while($rescher = mysql_fetch_assoc($rcher))  : ?>
 <td style="width: 7%;"><?echo $rescher['f_name'].' '.mb_substr($rescher['l_name'],0,1,'UTF-8'),'. '.mb_substr($rescher['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($rescher, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($rescher, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($rescher); ?>
 </tr>
 </tr>
 <?php endwhile; ?>
@@ -1423,7 +1413,7 @@ while($rescher = mysql_fetch_assoc($rcher))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#BC9B79;"><?php echo $rescher['d'].".".$rescher['m'].".".$rescher['y'];?></td>
-<td style="background:#BC9B79;"><?php echo $rescher['ns'];?><?if($rescher['nomerschetks']!=''){?><p><?php echo $rescher['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($rescher, 'background:#BC9B79;'); ?>
 <td><?echo $rescher['inn'];?></td>
 <td><?echo $rescher['kpp'];?></td>
 <td style="width: 30%;"><?echo $rescher['ogrn'];?></td>
@@ -1436,7 +1426,6 @@ while($rescher = mysql_fetch_assoc($rcher))  : ?>
 <td style="width: 7%;"><?echo $rescher['f_name'].' '.mb_substr($rescher['l_name'],0,1,'UTF-8'),'. '.mb_substr($rescher['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($rescher, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($rescher, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($rescher); ?>
 </tr>
 </tr>
 <?php endwhile; ?>
@@ -1451,7 +1440,7 @@ while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#E45A51;"><?php echo $resvoz['d'].".".$resvoz['m'].".".$resvoz['y'];?></td>
-<td style="background:#E45A51;"><?php echo $resvoz['ns'];?><?if($resvoz['nomerschetks']!=''){?><p><?php echo $resvoz['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resvoz, 'background:#E45A51;'); ?>
 <td><?echo $resvoz['inn'];?></td>
 <td><?echo $resvoz['kpp'];?></td>
 <td style="width: 30%;"><?echo $resvoz['ogrn'];?></td>
@@ -1464,7 +1453,6 @@ while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 <td style="width: 7%;"><?echo $resvoz['f_name'].' '.mb_substr($resvoz['l_name'],0,1,'UTF-8'),'. '.mb_substr($resvoz['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resvoz, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resvoz, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resvoz); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1478,7 +1466,7 @@ while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#E45A51;"><?php echo $resvoz['d'].".".$resvoz['m'].".".$resvoz['y'];?></td>
-<td style="background:#E45A51;"><?php echo $resvoz['ns'];?><?if($resvoz['nomerschetks']!=''){?><p><?php echo $resvoz['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($resvoz, 'background:#E45A51;'); ?>
 <td><?echo $resvoz['inn'];?></td>
 <td><?echo $resvoz['kpp'];?></td>
 <td style="width: 30%;"><?echo $resvoz['ogrn'];?></td>
@@ -1491,7 +1479,6 @@ while($resvoz = mysql_fetch_assoc($rvoz))  : ?>
 <td style="width: 7%;"><?echo $resvoz['f_name'].' '.mb_substr($resvoz['l_name'],0,1,'UTF-8'),'. '.mb_substr($resvoz['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($resvoz, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($resvoz, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($resvoz); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
@@ -1505,7 +1492,7 @@ while($respere = mysql_fetch_assoc($rpere))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#DCF541;"><?php echo $respere['d'].".".$respere['m'].".".$respere['y'];?></td>
-<td style="background:#DCF541;"><?php echo $respere['ns'];?><?if($respere['nomerschetks']!=''){?><p><?php echo $respere['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($respere, 'background:#DCF541;'); ?>
 <td><?echo $respere['inn'];?></td>
 <td><?echo $respere['kpp'];?></td>
 <td style="width: 30%;"><?echo $respere['ogrn'];?></td>
@@ -1518,7 +1505,6 @@ while($respere = mysql_fetch_assoc($rpere))  : ?>
 <td style="width: 7%;"><?echo $respere['f_name'].' '.mb_substr($respere['l_name'],0,1,'UTF-8'),'. '.mb_substr($respere['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($respere, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($respere, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($respere); ?>
 </tr>
 <?php endwhile; ?>
 <?}
@@ -1532,7 +1518,7 @@ while($respere = mysql_fetch_assoc($rpere))  : ?>
 ?>
 <td><?echo $h;?></td>
 <td style="background:#DCF541;"><?php echo $respere['d'].".".$respere['m'].".".$respere['y'];?></td>
-<td style="background:#DCF541;"><?php echo $respere['ns'];?><?if($respere['nomerschetks']!=''){?><p><?php echo $respere['nomerschetks'];?></p><?}?></td>
+<?php company_invoice_numbers_cell($respere, 'background:#DCF541;'); ?>
 <td><?echo $respere['inn'];?></td>
 <td><?echo $respere['kpp'];?></td>
 <td style="width: 30%;"><?echo $respere['ogrn'];?></td>
@@ -1545,14 +1531,16 @@ while($respere = mysql_fetch_assoc($rpere))  : ?>
 <td style="width: 7%;"><?echo $respere['f_name'].' '.mb_substr($respere['l_name'],0,1,'UTF-8'),'. '.mb_substr($respere['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($respere, $invoiceActionUser); ?>
     <?php company_invoice_action_cell($respere, $invoiceActionUser, false); ?>
-<?php company_invoice_link_cells($respere); ?>
 </tr>
 <?php endwhile; ?>
 <?}}?>
-<?if($_GET['tip']=="schetall"){
+<?php
+$missingRenewal = $_GET['tip'] === 'missing_renewal';
+if ($_GET['tip'] === 'schetall' || $missingRenewal) {
+$renewalHaving = $missingRenewal ? company_invoice_missing_renewal_having_sql() : '';
 if ($showAll || $_GET['tipi'] === "1") {
 ?>
-    <?php $rschetall = mysql_query("SELECT schet.id,schet.akt,schet.cher,schet.otk,schet.dataprod,schet.ns,schet.rand,schet.kto,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn  schet.del='0' and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns");
+    <?php $rschetall = mysql_query("SELECT schet.id,schet.akt,schet.cher,schet.otk,schet.dataprod,schet.ns,schet.rand,schet.kto,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE  schet.shetold='' and $uslugiogrn  schet.del='0' and CONCAT(schet.y,'-',schet.m,'-',schet.d) between '".$dataproms."' and '".$datapromf."'  group by schet.ns" . $renewalHaving);
     while($resschetall = mysql_fetch_assoc($rschetall))  :
         if( $resschetall['oplachenks']!="1")
         {
@@ -1736,7 +1724,7 @@ if ($showAll || $_GET['tipi'] === "1") {
             ?>
             <td><?echo $h;?></td>
             <td style="<? echo $color;?>"><?php echo $resschetall['d'].".".$resschetall['m'].".".$resschetall['y'];?></td>
-            <td style="<? echo $color;?>"><?php echo $resschetall['ns'];?><?if($resschetall['nomerschetks']!=''){?><p><?php echo $resschetall['nomerschetks'];?></p><?}?></td>
+            <?php company_invoice_numbers_cell($resschetall, $color); ?>
             <td><?echo $resschetall['inn'];?></td>
             <td><?echo $resschetall['kpp'];?></td>
             <td style="width: 30%;"><?echo $resschetall['ogrn'];?></td>
@@ -1749,7 +1737,6 @@ if ($showAll || $_GET['tipi'] === "1") {
             <td style="width: 7%;"><?echo $resschetall['f_name'].' '.mb_substr($resschetall['l_name'],0,1,'UTF-8'),'. '.mb_substr($resschetall['o_name'],0,1,'UTF-8').'.';?></td>
             <?php company_invoice_reminder_cell($resschetall, $invoiceActionUser); ?>
             <?php company_invoice_action_cell($resschetall, $invoiceActionUser, false); ?>
-            <?php company_invoice_link_cells($resschetall); ?>
         </tr>
     <?php endwhile; }?>
 <?if ($showAll || $_GET['tipi'] === "2")
@@ -1757,7 +1744,7 @@ if ($showAll || $_GET['tipi'] === "1") {
     <?php $openRenewalsWhere = $showAll
         ? company_issued_renewals_sql($dataproms, $datapromf)
         : company_open_renewals_sql($_GET['ds'], $_GET['df']);
-$rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.otk,DATE_FORMAT(schet.datasert,'%Y.%m.%d') as sert,DATE_FORMAT(schet.dataprod,'%Y.%m.%d') as prod,schet.rand,schet.kto,schet.prodlenks,schet.prodlens,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,DATE_FORMAT(schet.dataprod,'%m') as date_po,DATE_FORMAT(schet.dataprod,'%Y') as date_poy,DATE_FORMAT(schet.datasert,'%m') as date_se,DATE_FORMAT(schet.datasert,'%Y') as date_sey,schet.dataprod,schet.datasert,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE $uslugiogrn $openRenewalsWhere group by schet.rand");
+$rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.otk,DATE_FORMAT(schet.datasert,'%Y.%m.%d') as sert,DATE_FORMAT(schet.dataprod,'%Y.%m.%d') as prod,schet.rand,schet.kto,schet.prodlenks,schet.prodlens,schet.shetold,schet.url,schet.ogrn as orgh,schet.oplachenks,schet.oplachen,schet.nomerschetks,schet.timezvon,schet.messagez,schet.messageb,schet.idkli,schet.gr,schet.ogrn,schet.lico,schet.datebron,schet.datezvon,schet.inn,schet.d,schet.m,schet.y,schet.kpp,schet.name as ogrn,produkti.name,produkti.icon,produkti.tel,schet.tipprod,schet.price,schet.priceks,DATE_FORMAT(schet.dataprod,'%m') as date_po,DATE_FORMAT(schet.dataprod,'%Y') as date_poy,DATE_FORMAT(schet.datasert,'%m') as date_se,DATE_FORMAT(schet.datasert,'%Y') as date_sey,schet.dataprod,schet.datasert,users.f_name,users.l_name,users.o_name,kvobop.tip as yes,schet.status FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id left join users on schet.kto=users.users_id left join kvobop on schet.rand=kvobop.schet WHERE $uslugiogrn $openRenewalsWhere group by schet.rand" . $renewalHaving);
     while($resschetall = mysql_fetch_assoc($rschetall))  :
         if( $resschetall['oplachenks']!="1")
         {
@@ -1945,7 +1932,7 @@ $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.ot
             ?>
             <td><?echo $h;?></td>
             <td style="<? echo $color;?>"><?php echo $resschetall['d'].".".$resschetall['m'].".".$resschetall['y'];?></td>
-            <td style="<? echo $color;?>"><?php echo $resschetall['ns'];?><?if($resschetall['nomerschetks']!=''){?><p><?php echo $resschetall['nomerschetks'];?></p><?}?></td>
+            <?php company_invoice_numbers_cell($resschetall, $color); ?>
             <td><?echo $resschetall['inn'];?></td>
             <td><?echo $resschetall['kpp'];?></td>
             <td style="width: 30%;"><?echo $resschetall['ogrn'];?></td>
@@ -1969,7 +1956,6 @@ $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.ot
             <td style="width: 7%;"><?echo $resschetall['f_name'].' '.mb_substr($resschetall['l_name'],0,1,'UTF-8'),'. '.mb_substr($resschetall['o_name'],0,1,'UTF-8').'.';?></td>
             <?php company_invoice_reminder_cell($resschetall, $invoiceActionUser); ?>
             <?php company_invoice_action_cell($resschetall, $invoiceActionUser, false); ?>
-            <?php company_invoice_link_cells($resschetall); ?>
         </tr>
             <?php endwhile; ?>
 <?}}?>
@@ -1984,6 +1970,8 @@ $rschetall = mysql_query("SELECT schet.id,schet.ns,schet.akt,schet.cher,schet.ot
 <?php } ?>
 <?php if (!$h && $_GET['tip'] === 'prod' && $_GET['tipi'] === '2') { ?>
     <p class="company-tab-loading">За выбранный период продлений нет.</p>
+<?php } elseif (!$h && $_GET['tip'] === 'missing_renewal') { ?>
+    <p class="company-tab-loading">За выбранный период счетов без указанного продления нет.</p>
 <?php } ?>
 <?php require __DIR__.'/invoice_reminder_dialog.php'; ?>
 <?php require __DIR__.'/company_invoice_actions_dialog.php'; ?>
@@ -2199,17 +2187,8 @@ $(function() {
     return text.substr(0, 5);
   }
 
-  var deliveryTypeIcon = '<svg class="schet-type-delivery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
-    '<path class="schet-type-icon-surface" d="M11.1 3.4a2 2 0 0 1 1.8 0l7 3.6A2 2 0 0 1 21 8.8v6.4a2 2 0 0 1-1.1 1.8l-7 3.6a2 2 0 0 1-1.8 0l-7-3.6A2 2 0 0 1 3 15.2V8.8A2 2 0 0 1 4.1 7z"/>' +
-    '<path d="m3.3 7.8 8.7 4.5 8.7-4.5M12 12.3v8.5M7.6 5.2l8.8 4.6"/>' +
-    '</svg>';
-  var certificateTypeIcon = '<svg class="schet-type-certificate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
-    '<rect class="schet-type-icon-surface" x="4" y="2.75" width="14" height="17" rx="2.5"/>' +
-    '<path d="M7.5 7h7m-7 3.5h4.5"/>' +
-    '<path class="schet-type-icon-surface" d="m14.7 17.8-.9 4 2.7-1.4 2.7 1.4-.9-4"/>' +
-    '<circle cx="16.5" cy="15.3" r="3.8" fill="#fff"/>' +
-    '<path d="m15.1 15.3.9.9 1.8-1.8"/>' +
-    '</svg>';
+  var deliveryTypeIcon = <?php echo json_encode(voovi_invoice_renewal_icon('Поставка')); ?>;
+  var certificateTypeIcon = <?php echo json_encode(voovi_invoice_renewal_icon('Сертификат')); ?>;
   var invoiceTypeIcons = {
     'поставка': deliveryTypeIcon,
     'сертификат': certificateTypeIcon,

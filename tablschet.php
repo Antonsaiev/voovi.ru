@@ -10,6 +10,7 @@ session_write_close();
 $organizations = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name FROM uslugi JOIN users_access ON users_access.uslugi = uslugi.id WHERE users_access.users = {$userId} AND uslugi.del != '1' ORDER BY uslugi.name, uslugi.id");
 ?>
 <!-- Индикатор принадлежит основной странице (header.php), а не AJAX-фрагменту. -->
+<link href="/css/invoice-number-copy.css" rel="stylesheet">
 
 <style>
     .company-invoice-controls {
@@ -208,6 +209,7 @@ $organizations = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name FROM uslugi
     .company-invoice-category[data-invoice-category="atk"] { --category-active-bg: #85d6a7; }
     .company-invoice-category[data-invoice-category="otk"] { --category-active-bg: #fb9c9c; }
     .company-invoice-category[data-invoice-category="cher"] { --category-active-bg: #bc9b79; }
+    .company-invoice-category[data-invoice-category="missing_renewal"] { --category-active-bg: #e2eaf5; }
     .company-invoice-category[data-invoice-category="vozvrat"] { --category-active-bg: #e45a51; }
     .company-invoice-category[data-invoice-category="pereplata"],
     .company-invoice-category[data-invoice-category="schetall"] { --category-active-bg: #dcf541; }
@@ -311,7 +313,9 @@ $organizations = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name FROM uslugi
     <div id="tablschetog"></div>
     <div id="tablosn"></div>
 </div>
+<div id="invoice-number-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
 
+<script src="/js/invoice-number-copy.js?v=2"></script>
 <script src="js/company-invoice-filters.js?v=renewal-scroll"></script>
 <script>
 VooviCompanyInvoiceFilters(jQuery, <?php echo json_encode((string)$userId); ?>);

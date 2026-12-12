@@ -57,6 +57,8 @@ $isEmbedded = isset($_GET['rand']) || (isset($_GET['head']) && $_GET['head'] == 
 $clientId = isset($_GET['id']) ? intval($_GET['id']) : 0;
 $parentId = isset($_GET['parent']) ? intval($_GET['parent']) : 0;
 $headParam = isset($_GET['head']) ? $_GET['head'] : '';
+require_once __DIR__.'/kontur_package_action.php';
+$konturPackageAction = voovi_kontur_package_action($_GET);
 $client = array();
 $service = array();
 $currentInvoice = array();
@@ -406,7 +408,8 @@ if (!$isEmbedded) {
 
     <div class="newusluga-products">
         <div class="newusluga-products-head">
-            <h2 class="newusluga-products-title">Выбор продукта</h2>
+            <h2 class="newusluga-products-title"><?php echo $konturPackageAction ? 'Выбор услуги Savoir' : 'Выбор продукта'; ?></h2>
+            <?php if ($konturPackageAction) { ?><p><?php echo newusluga_h(voovi_kontur_package_action_label($konturPackageAction['kontur_action'])); ?> пакет Контура</p><?php } ?>
         </div>
 
         <?php if (count($products) > 0) { ?>
@@ -424,7 +427,7 @@ if (!$isEmbedded) {
                     if (isset($_GET['rand'])) {
                         $params['rand'] = $_GET['rand'];
                     }
-                    $href = '/newschet.php?'.http_build_query($params);
+                    $href = '/newschet.php?'.http_build_query($params + $konturPackageAction);
                     $isActive = (!empty($currentTarif['parent']) && $currentTarif['parent'] == $row['id']) || (isset($_GET['tarif']) && $_GET['tarif'] == $row['id']);
                     $isExtra = isset($_GET['dop'.$row['id']]);
                     $iconValue = !empty($row['icon']) ? $row['icon'] : $row['tel'];

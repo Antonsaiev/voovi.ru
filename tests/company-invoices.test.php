@@ -94,3 +94,18 @@ foreach ($refusalCases as list($date, $actor, $reason, $recorded)) {
     company_test(company_pending_ids() === ($recorded ? array() : array('both')), 'Renewal queue disagrees with refusal fields');
 }
 echo "Company renewal eligibility: issued bills, refusals, deleted/draft bills and client identity — OK\n";
+
+company_query("INSERT INTO schet (id,rand,ns,del,tipprod,dataprod,datasert) VALUES
+    (101,'missing','missing','0','',NULL,NULL),
+    (102,'empty-legacy','empty-legacy','0',NULL,'0000-00-00','0000-00-00'),
+    (103,'explicit-no','explicit-no','0','Нет',NULL,NULL),
+    (104,'typed','typed','0','Поставка',NULL,NULL),
+    (105,'dated','dated','0','',NULL,'2026-12-15'),
+    (106,'mixed','mixed','0','',NULL,NULL),
+    (107,'mixed','mixed','0','Сертификат',NULL,NULL)");
+$missingRenewals = company_query("SELECT rand FROM schet WHERE id >= 101 GROUP BY rand".
+    company_invoice_missing_renewal_having_sql()." ORDER BY rand");
+$missing = array();
+while ($row = mysql_fetch_assoc($missingRenewals)) { $missing[] = $row['rand']; }
+company_test($missing === array('empty-legacy', 'missing'), 'Missing renewal includes a recorded choice or date');
+echo "Company invoices without renewal: explicit No, dates and multi-row invoices excluded — OK\n";

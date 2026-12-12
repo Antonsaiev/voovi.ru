@@ -14,18 +14,18 @@
   function title(setting) {
     return setting.name || setting.title || {'Subscription.Duration':'Длительность подписки','Resource.Multiplier':'Количество ресурсов'}[setting.type] || 'Параметр тарифа';
   }
-  function groups(offers, scale, query) {
+  function groups(offers, scale, query, action) {
     query = (query || '').trim().toLocaleLowerCase('ru');
     var buckets = [{title:'Основные тарифы',types:['Main']},{title:'Рабочие места',types:['Workplace']},
       {title:'Прочие услуги',types:['Other']},{title:'Другие тарифы',types:[]}];
+    if (action === 'rebuy') buckets.unshift({title:'Дополнения',types:['Modifier']});
     buckets.forEach(function (b) { b.items = []; });
     (offers || []).forEach(function (o) {
       var meta = scale[o.tariffId] || {}, type = tariffType(meta), name = meta.title || o.title || o.tariffId;
-      if (type === 'Modifier' || !name.toLocaleLowerCase('ru').includes(query)) return;
-      var bucket = buckets.find(function (b) { return b.types.includes(type); }) || buckets[3];
+      if ((type === 'Modifier' && action !== 'rebuy') || !name.toLocaleLowerCase('ru').includes(query)) return;
+      var bucket = buckets.find(function (b) { return b.types.includes(type); }) || buckets[buckets.length - 1];
       bucket.items.push({id:o.tariffId,title:name});
     });
-    buckets.forEach(function (b) { b.items.sort(function (a,c) { return a.title.localeCompare(c.title,'ru'); }); });
     return buckets.filter(function (b) { return b.items.length; });
   }
   function defaultValues(setting, offer) {
