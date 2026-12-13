@@ -4,6 +4,15 @@ require_once __DIR__.'/company_invoice_filters.php';
 // Только сообщения этой ошибки разрешено показывать пользователю.
 class VooviSchetException extends RuntimeException {}
 
+function voovi_schet_card_url($invoice)
+{
+    return VOOVI_MAIN_URL.'/komnete.php?'.http_build_query(array(
+        'id' => 1, 'rand' => $invoice['rand'], 'p' => 0, 'ogrn' => $invoice['ogrn'],
+        'kli' => $invoice['idkli'], 'lico' => $invoice['lico'], 'gr' => $invoice['gr'],
+        'nomerschet' => $invoice['ns'], 'produkt' => $invoice['produkt'], 'inn' => $invoice['inn'],
+    ));
+}
+
 // Номер выдаётся один раз. Состав счёта хранит готовые ns/rand, а не собирает их при чтении.
 function voovi_schet_counter_god($god)
 {

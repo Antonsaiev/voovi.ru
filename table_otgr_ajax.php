@@ -88,6 +88,7 @@ if ($q) {
     }
     include_once __DIR__ . '/kart_schet_preload.php';
     kart_schet_preload($otgrRows, $userdata);
+    $kartSchetRefusalSources = kart_schet_refusal_sources($otgrRows, $id, (string)$userdata['dotdel']);
 
     // Нумерация: продолжаем после активных счетов (number_start) и учитываем offset по архивным.
     // Первая подгруженная строка в этой пачке = number_start + offset, далее $iz++ в inctoha.php.

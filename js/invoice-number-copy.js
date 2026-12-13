@@ -18,34 +18,38 @@
         }
     }
 
-    $(document).off('click.invoiceNumberCopy', '[data-copy-invoice-number]')
-        .on('click.invoiceNumberCopy', '[data-copy-invoice-number]', function () {
+    var copySelector = '[data-copy-invoice-number], [data-copy-contact-value]';
+    $(document).off('click.invoiceNumberCopy', copySelector)
+        .on('click.invoiceNumberCopy', copySelector, function () {
         var button = $(this);
-        var number = button.attr('data-copy-invoice-number');
-        var status = $('#invoice-number-copy-status');
+        var contact = button.is('[data-copy-contact-value]');
+        var value = button.attr(contact ? 'data-copy-contact-value' : 'data-copy-invoice-number');
+        var title = contact ? button.attr('aria-label') : 'Копировать номер счёта';
+        var status = $(contact ? '#contact-copy-status' : '#invoice-number-copy-status');
 
         function showResult(copied) {
             button.toggleClass('is-copied', copied)
                 .attr('data-copy-feedback', copied ? 'Скопировано' : 'Не удалось скопировать')
                 .removeAttr('title');
-            status.text(copied ? 'Номер скопирован: ' + number : 'Не удалось скопировать номер: ' + number);
+            status.text(contact ? (copied ? 'Скопировано' : 'Не удалось скопировать') :
+                (copied ? 'Номер скопирован: ' + value : 'Не удалось скопировать номер: ' + value));
             clearTimeout(button.data('copyResetTimer'));
             button.data('copyResetTimer', setTimeout(function () {
                 button.removeClass('is-copied')
                     .removeAttr('data-copy-feedback')
-                    .attr('title', 'Копировать номер счёта');
+                    .attr('title', title);
             }, 1500));
         }
 
         status.empty();
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(number).then(function () {
+            navigator.clipboard.writeText(value).then(function () {
                 showResult(true);
             }, function () {
-                showResult(copyWithSelection(number));
+                showResult(copyWithSelection(value));
             });
         } else {
-            showResult(copyWithSelection(number));
+            showResult(copyWithSelection(value));
         }
     });
 })(jQuery);

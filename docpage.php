@@ -195,7 +195,14 @@ echo $row['god'],$row['kto'],$row['otdel'],$row['nomerdog'];
 echo '</td>';
 $invoiceDetailsId = 'komneteInvoiceDetails'.$row['rand'];
 echo '<td style="font-size: 14px;">';
-echo $row['ns'];
+$invoiceNumber = trim((string)$row['ns']);
+$invoiceNumberText = htmlspecialchars($invoiceNumber, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+if ($invoiceNumber !== '' && $invoiceNumber !== '0') {
+    $editUrl = htmlspecialchars(invoice_tariff_edit_url($invoiceNumber), ENT_QUOTES, 'UTF-8');
+    echo '<a href="'.$editUrl.'" target="_blank" rel="noopener noreferrer" title="Редактировать тарифы счёта">'.$invoiceNumberText.'</a>';
+} else {
+    echo $invoiceNumberText;
+}
 echo ' <button type="button" class="komnete-invoice-toggle" data-target="#'.$invoiceDetailsId.'" aria-expanded="false" aria-controls="'.$invoiceDetailsId.'"><span class="komnete-invoice-toggle-text">Состав</span></button>';
 echo '</td>';
 echo '<td style="font-size: 14px;">';

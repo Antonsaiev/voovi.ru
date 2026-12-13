@@ -31,6 +31,17 @@ if (!function_exists('kartklient_h')) {
         return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     }
 }
+function kartklient_contact_copy_value($value, $label)
+{
+    $value = trim((string)$value);
+    if ($value === '') return '';
+
+    $text = kartklient_h($value);
+    $label = kartklient_h($label);
+    return '<span class="kartklient-contact-value"><span>'.$text.'</span>'
+        .'<button type="button" class="invoice-number-copy" data-copy-contact-value="'.$text.'"'
+        .' aria-label="'.$label.'" title="'.$label.'"><span class="invoice-number-copy-icon" aria-hidden="true"></span></button></span>';
+}
 if (!function_exists('kartklient_mark_class')) {
     function kartklient_mark_class($value) {
         $value = trim((string)$value);
@@ -413,6 +424,7 @@ $type_company = array(
         .savoir-period-state .kontur-package-renewed { flex: 0 0 28px; }
         .savoir-period-refused {
             padding: 2px 6px;
+            border: 0;
             border-radius: 4px;
             background: #fcf0e2;
             color: #854619;
@@ -420,16 +432,101 @@ $type_company = array(
             font-weight: 600;
             cursor: help;
         }
+        .savoir-period-refused:hover { background: #fae4cd; }
+        .savoir-refusal-popover {
+            display: none;
+            position: fixed;
+            inset: auto;
+            width: max-content;
+            max-width: min(320px, calc(100vw - 24px));
+            max-height: 45vh;
+            overflow: auto;
+            overflow-wrap: anywhere;
+            margin: 0;
+            padding: 10px 12px;
+            border: 1px solid #e8c7a6;
+            border-radius: 8px;
+            background: #fffaf4;
+            color: #683912;
+            box-shadow: 0 6px 20px rgba(58, 38, 19, .16);
+            font-size: 13px;
+        }
+        .savoir-refusal-popover:popover-open { display: block; }
         .savoir-period-next { font-size: 12px; }
+        .kartklient-schet-table > tbody > .kartklient-refused-invoice > td {
+            padding-block: 4px;
+            vertical-align: middle;
+            background: #fff7f5;
+            border-top: 1px solid #f1d8d1;
+            color: #604b46;
+            font-size: 13px;
+        }
+        .kartklient-refused-index { text-align: center; }
+        .kartklient-refused-summary, .kartklient-refused-product {
+            display: flex;
+            align-items: center;
+            gap: 5px 10px;
+        }
+        .kartklient-refused-summary { flex-wrap: wrap; }
+        .kartklient-refused-badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #f7ded8;
+            color: #812c24;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .kartklient-refused-summary time { white-space: nowrap; color: #6b5853; }
+        .kartklient-refused-source { white-space: nowrap; }
+        .kartklient-refused-source a { text-decoration: underline; text-underline-offset: 2px; }
+        .kartklient-refused-reason {
+            padding: 2px 6px;
+            border: 1px solid #e8c7a6;
+            border-radius: 4px;
+            background: #fffaf4;
+            color: #683912;
+            overflow-wrap: anywhere;
+        }
+        .kartklient-refused-reason strong { margin-inline-end: 4px; }
+        .kartklient-refused-product img { width: 16px; height: 16px; object-fit: contain; }
+        .kartklient-refused-comment-toggle {
+            display: inline-grid;
+            place-items: center;
+            width: 26px;
+            height: 26px;
+            padding: 0;
+            border: 0;
+            border-radius: 5px;
+            background: transparent;
+            color: #77534b;
+        }
+        .kartklient-refused-comment-toggle:hover,
+        .kartklient-refused-comment-toggle[aria-expanded="true"] { background: #f7ded8; color: #812c24; }
+        .kartklient-refused-comment-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+        .kartklient-refused-comment {
+            margin: 4px 0;
+            padding: 6px 10px;
+            border-inline-start: 2px solid #e6b6ab;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+        .kartklient-contact-value {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 24px;
+            align-items: center;
+            gap: 4px;
+            overflow-wrap: anywhere;
+        }
         #kontur-client-packages button:not(.company-invoice-actions-trigger):focus-visible,
         #kontur-package-dialog :is(button, select, input):focus-visible,
         .kartklient-products-toggle:focus-visible,
-        .kartklient-product-tab:focus-visible {
+        .kartklient-product-tab:focus-visible,
+        .savoir-period-refused:focus-visible {
             outline: 2px solid #287794;
             outline-offset: 2px;
         }
     </style>
-    <script src="/js/invoice-number-copy.js" defer></script>
+    <script src="/js/invoice-number-copy.js?v=3" defer></script>
 		<script type="text/javascript" src="/js/jquery-1.11.0.min.js?v=kartklient-local"></script>
 	<script type="text/javascript"src="js/script.js" defer></script>
 <link rel="shortcut icon" href="/favicon.ico">
@@ -798,6 +895,7 @@ font-weight: normal;
 		</div>
 		<div class="col-md-12 kartklient-card">
 		<h3 class="headerh3" id="blheader3">Контакты</h3>
+		<div id="contact-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
 		<div class="table-responsive kartklient-contacts-wrap">
 		<table class="table kartklient-contacts-table">
 		<thead>
@@ -823,8 +921,8 @@ font-weight: normal;
 		echo '<tr>';
 		echo '<td>'.kartklient_h($row3['fio']).'</td>';
 		echo '<td>'.kartklient_h($row3['dol']).'</td>';
-		echo '<td><span class="kartklient-contact-phone">'.kartklient_h($row3['tel']).'</span></td>';
-		echo '<td>'.kartklient_h($row3['email']).'</td>';
+		echo '<td>'.kartklient_contact_copy_value($row3['tel'], 'Копировать телефон').'</td>';
+		echo '<td>'.kartklient_contact_copy_value($row3['email'], 'Копировать email').'</td>';
 		echo '<td class="kartklient-contact-action-cell">';
 
 		echo '<button title="Настройки контакта" type="button" class="btn btn-info btn-xs kartklient-contact-edit-button" data-toggle="modal" data-target="#'.$contactModalId.'">
@@ -1057,6 +1155,7 @@ echo '<script type="text/javascript">
 <div id="kartklient-panel-savoir" role="tabpanel" aria-labelledby="kartklient-tab-savoir" tabindex="0"<?php if (!$openSavoirProducts) echo ' hidden'; ?>>
     <?php include __DIR__.'/savoir_client_periods.php'; ?>
 </div>
+<script src="/js/savoir-renewal-refusal.js?v=hover" defer></script>
 </div>
 
 <?php // include __DIR__.'/kartklient_product_proposals.php'; ?>
@@ -2060,6 +2159,17 @@ include 'footer.php';
     </script>
 <script type="text/javascript">
     // <![CDATA[
+    document.addEventListener('click', function (event) {
+        var toggle = event.target.closest('.kartklient-refused-comment-toggle');
+        if (!toggle) return;
+
+        var comment = document.getElementById(toggle.getAttribute('aria-controls'));
+        if (!comment) return;
+
+        comment.hidden = !comment.hidden;
+        toggle.setAttribute('aria-expanded', String(!comment.hidden));
+    });
+
     /**
      * Подгрузка отгруженных счетов.
      * arg:

@@ -2,6 +2,7 @@
 # подключаем конфиг
 include 'conf.php';
 require_once __DIR__.'/invoice_money.php';
+require_once __DIR__.'/product_icon.php';
 # проверка авторизации
 if (isset($_COOKIE['id']) and isset($_COOKIE['hash']))
 {
@@ -47,7 +48,7 @@ m,
 y,
 start_acp,
 end_acp,
-prodlen,
+prodlen,shetold,
 prodlen_acp,
 oplachen,
 oplachenks,
@@ -78,6 +79,18 @@ groupi,agent,kol_opis,sos_opis,goroddd,kvogorod
 FROM schet WHERE del = '0' AND rand ='".$_GET['rand']."' ORDER BY id DESC";
 $schetresult = mysql_query($sch);
 $schet = mysql_fetch_array($schetresult);
+$previousInvoiceNumber = trim((string)$schet['shetold']);
+$previousInvoiceUrl = '';
+if ($previousInvoiceNumber !== '' && $previousInvoiceNumber !== '0') {
+    $previousRand = voovi_schet_find_rand($previousInvoiceNumber, $pavoir['idkli']);
+    if ($previousRand !== null) {
+        $previousInvoiceResult = mysql_query("SELECT rand, ns, idkli, ogrn, lico, gr, produkt, inn FROM schet
+            WHERE rand='".mysql_real_escape_string($previousRand)."' AND del='0' ORDER BY id LIMIT 1");
+        if ($previousInvoiceResult && ($previousInvoice = mysql_fetch_assoc($previousInvoiceResult))) {
+            $previousInvoiceUrl = voovi_schet_card_url($previousInvoice);
+        }
+    }
+}
 $agencyHeader = $schet ? voovi_agency_invoice_header($schet['rand']) : null;
 // Номер в старом поле может принадлежать другому поставщику; Контур определяется связью.
 $konturCardQuery = mysql_query("SELECT l.id FROM bills_voovi_links l LEFT JOIN bills b ON l.BillId=b.BillId WHERE l.schet_rand = '".mysql_real_escape_string($schet['rand'])."' AND (b.status IS NULL OR b.status <> 'deleted') LIMIT 1");
@@ -1878,19 +1891,32 @@ if (isset($komneteAmounts['items']['travel'])) {
                 if($schet['oferta'] == 1){
                     echo '-ОФЕРТА ';
                 }
-                if($schet['nomerschet'] != 'В КС'){
-                    $schetNs = (string)$schet['ns'];
-                    echo 'S_<a href="' . VOOVI_DOC_URL . '/different/diadoc?ns=' . rawurlencode($schetNs) . '" target="_blank">' . htmlspecialchars($schetNs, ENT_QUOTES, 'UTF-8') . '</a>';
-                }else{
-                    if(!empty($schet['nomerschetks'])){
-                        $nomerschetks = array("№", " ", "С", "ч", "е", "т");
-                        echo 'K_',str_replace($nomerschetks, "", $schet['nomerschetks']);
-                    }else{
-                        echo '&mdash;';
-                    }
+                $schetNs = trim((string)$schet['ns']);
+                $invoiceNumber = '';
+                if ($schet['nomerschet'] !== 'В КС') {
+                    if ($schetNs !== '' && $schetNs !== '0') $invoiceNumber = 'S_'.$schetNs;
+                } elseif (!empty($schet['nomerschetks'])) {
+                    $prefix = array('№', ' ', 'С', 'ч', 'е', 'т');
+                    $invoiceNumber = 'K_'.str_replace($prefix, '', $schet['nomerschetks']);
+                }
+                if ($invoiceNumber === '') {
+                    echo '&mdash;';
+                } elseif ($schetNs !== '' && $schetNs !== '0') {
+                    $editInvoiceUrl = invoice_tariff_edit_url($schetNs);
+                    echo '<a href="'.komnete_h($editInvoiceUrl).'" target="_blank" rel="noopener noreferrer"'
+                        .' title="Редактировать тарифы счёта">'.komnete_h($invoiceNumber).'</a>';
+                } else {
+                    echo komnete_h($invoiceNumber);
                 }
             ?></span></span>
             <span class="komnete-meta-item"><b>ИНН</b><span><?php echo $schet['inn']; ?></span></span>
+            <?php if ($previousInvoiceNumber !== '' && $previousInvoiceNumber !== '0') { ?>
+                <span class="komnete-meta-item"><b>Предыдущий счёт</b>
+                    <?php if ($previousInvoiceUrl !== '') { ?>
+                        <a href="<?php echo komnete_h($previousInvoiceUrl); ?>"><?php echo komnete_h($previousInvoiceNumber); ?></a>
+                    <?php } else { echo komnete_h($previousInvoiceNumber); } ?>
+                </span>
+            <?php } ?>
         </div>
         <div class="komnete-status-area">
             <div class="komnete-status-field">

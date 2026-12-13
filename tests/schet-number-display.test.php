@@ -2,6 +2,7 @@
 namespace VooviInvoiceNumberTest;
 // Проверяем реальные фрагменты отображения без подключения к БД и генерации документов.
 define('VOOVI_DOC_URL', 'https://documents.example.test');
+require_once dirname(__DIR__).'/product_icon.php';
 
 function require_display($condition, $message) {
     if (!$condition) { throw new \RuntimeException($message); }
@@ -9,6 +10,10 @@ function require_display($condition, $message) {
 
 function mysql_query($query) {
     throw new \RuntimeException('Отображение номера попыталось изменить или прочитать БД');
+}
+
+function komnete_h($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
 function render_number_fragment($code, $schet, $row) {
@@ -29,21 +34,23 @@ foreach ($files as $file) {
 }
 
 $header = file_get_contents($root.'/komnete.php');
-require_display(preg_match('/if\(\$schet\[\'nomerschet\'\] != \'В КС\'\)\{(.*?)\}else\{/s', $header, $match), 'Не найдено отображение номера карточки');
+require_display(preg_match('~<b>Счет</b><span><\?php(.*?)\?></span></span>~s', $header, $match), 'Не найдено отображение номера карточки');
 $headerCode = $match[1];
 $table = file_get_contents($root.'/inctoha.php');
 require_display(preg_match('/if\(\$row\[\'nomerschet\'\] != \'В КС\'\)\{(.*?)\}else\{/s', $table, $match), 'Не найдено отображение номера списка');
 $tableCode = $match[1];
 $stored = '263A21840';
 foreach (array('3', '97') as $manager) {
-    $invoice = array('ns'=>$stored, 'kto'=>$manager, 'god'=>'99', 'otdel'=>'ZZ', 'kolichschet'=>'999', 'nomerschet'=>'1');
+    $invoice = array('ns'=>$stored, 'kto'=>$manager, 'god'=>'99', 'otdel'=>'ZZ', 'kolichschet'=>'999',
+        'nomerschet'=>'1', 'nomerschetks'=>'', 'oferta'=>'0');
     $headerHtml = render_number_fragment($headerCode, $invoice, $invoice);
     $tableHtml = render_number_fragment($tableCode, $invoice, $invoice);
-    require_display(strpos($headerHtml, 'S_<a ') === 0, 'Потерян префикс S_');
-    require_display(strpos($headerHtml, '?ns='.$stored.'"') !== false && strpos($headerHtml, '>'.$stored.'</a>') !== false, 'Карточка использует изменённого менеджера');
+    require_display(strpos($headerHtml, '/payments/EditTarifSchet?n_schet='.$stored.'"') !== false &&
+        strpos($headerHtml, '>S_'.$stored.'</a>') !== false, 'Номер карточки не ведёт в редактор сохранённого счёта');
     require_display(strpos($tableHtml, '?ns='.$stored.'"') !== false && strpos($tableHtml, '>'.$stored.'</a>') !== false, 'Список использует изменённого менеджера');
 }
-// Даже старое незаполненное значение отображается как сохранено, без записи при чтении.
-$empty = array('ns'=>'0', 'kto'=>'97', 'god'=>'99', 'otdel'=>'ZZ', 'kolichschet'=>'999', 'nomerschet'=>'1');
-require_display(strpos(render_number_fragment($headerCode, $empty, $empty), '>0</a>') !== false, 'Пустой номер был пересчитан');
+// Не формируем ссылку, пока нет сохранённого номера.
+$empty = $invoice;
+$empty['ns'] = '0';
+require_display(render_number_fragment($headerCode, $empty, $empty) === '&mdash;', 'Пустой номер был пересчитан');
 echo "Stored Voovi invoice number: manager-independent displays, links and read-only rendering — OK\n";

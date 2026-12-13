@@ -13,6 +13,65 @@ if (!function_exists('kart_schet_sql_in')) {
     }
 }
 
+function kart_schet_refusal_sources($rows, $clientId, $departmentAccess)
+{
+    $numbers = array();
+    $konturNumbers = array();
+    $refusals = array();
+    foreach ($rows as $row) {
+        $number = trim((string)$row['shetold']);
+        if ((string)$row['cher'] === '1' && $number !== '' && $number !== '0') {
+            $numbers[] = $number;
+            $refusals[$row['rand']] = $row;
+            $konturNumber = trim((string)$row['nomerschetks']);
+            if ($konturNumber !== '' && $konturNumber !== '0') {
+                $konturNumbers[] = $konturNumber;
+            }
+        }
+    }
+    $numberList = kart_schet_sql_in($numbers);
+    if ($numberList === '') { return array(); }
+
+    $konturList = kart_schet_sql_in($konturNumbers);
+    $konturCondition = $konturList === '' ? '' : " OR (akt='1' AND cher='0' AND nomerschetks IN ($konturList))";
+    $result = mysql_query("SELECT ns, rand, idkli, ogrn, lico, gr, produkt, inn, otdel, nomerschetks, akt, cher FROM schet
+        WHERE idkli=".(int)$clientId." AND del='0' AND (ns IN ($numberList)$konturCondition) ORDER BY id");
+    $matches = array();
+    $shippedByKonturAndProduct = array();
+    while ($result && ($invoice = mysql_fetch_assoc($result))) {
+        $number = strtoupper($invoice['ns']);
+        if (!isset($matches[$number][$invoice['rand']])) {
+            $matches[$number][$invoice['rand']] = $invoice;
+        }
+        $konturNumber = strtoupper(trim((string)$invoice['nomerschetks']));
+        if ($invoice['akt'] === '1' && $invoice['cher'] === '0' && $konturNumber !== '' && $konturNumber !== '0') {
+            $shippedByKonturAndProduct[$konturNumber][$invoice['produkt']][$invoice['rand']] = $invoice;
+        }
+    }
+
+    $sources = array();
+    foreach ($refusals as $rand => $refusal) {
+        $number = strtoupper(trim($refusal['shetold']));
+        $invoices = isset($matches[$number]) ? $matches[$number] : array();
+        $konturNumber = strtoupper(trim((string)$refusal['nomerschetks']));
+        $product = $refusal['produkt'];
+        if (!$invoices && isset($shippedByKonturAndProduct[$konturNumber][$product])) {
+            // Старые отказы иногда хранят укороченный номер исходного счёта.
+            foreach ($shippedByKonturAndProduct[$konturNumber][$product] as $candidate) {
+                if (stripos($candidate['ns'], $number) === 0) {
+                    $invoices[] = $candidate;
+                }
+            }
+        }
+        if (count($invoices) !== 1) { continue; }
+        $invoice = reset($invoices);
+        if ($invoice['rand'] !== (string)$rand && $invoice['otdel'] !== '' && substr_count($departmentAccess, $invoice['otdel']) === 1) {
+            $sources[$rand] = $invoice;
+        }
+    }
+    return $sources;
+}
+
 if (!function_exists('kart_schet_preload')) {
     function kart_schet_preload($rows, $userdata) {
         global $kartKonturBills;

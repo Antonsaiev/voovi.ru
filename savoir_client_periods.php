@@ -77,10 +77,14 @@ $savoirCardUrl = '/komnete.php?'.http_build_query(array(
                                         <?php } else { ?>
                                             <div class="savoir-period-state">
                                             <?php if ($period['renewal_refused']) { ?>
-                                                <?php $refusalTooltip = !empty($period['refusal_reason'])
-                                                    ? 'Причина: '.$period['refusal_reason'] : 'Причина отказа не указана'; ?>
-                                                <span class="savoir-period-refused" title="<?php echo kartklient_h($refusalTooltip); ?>"
-                                                    tabindex="0" aria-description="<?php echo kartklient_h($refusalTooltip); ?>">Отказ от продления</span>
+                                                <?php $refusalText = !empty($period['refusal_reason'])
+                                                    ? 'Причина: '.$period['refusal_reason'] : 'Причина отказа не указана';
+                                                $refusalId = 'savoir-refusal-'.hash('sha256', $key.'|'.$period['rand'].'|'.$period['ns']);
+                                                ?>
+                                                <span class="savoir-period-refused" tabindex="0"
+                                                    aria-describedby="<?php echo $refusalId; ?>">Отказ от продления</span>
+                                                <div class="savoir-refusal-popover" id="<?php echo $refusalId; ?>" popover="manual"
+                                                    role="tooltip"><?php echo kartklient_h($refusalText); ?></div>
                                             <?php } ?>
                                             <?php if ($period['can_renew']) { ?>
                                                 <a class="btn btn-default btn-xs" href="<?php echo kartklient_h($renewUrl); ?>"

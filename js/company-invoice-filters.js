@@ -188,6 +188,10 @@
             if (/(^|\/)otkazschet\.php(?:\?|$)/.test(options.url || '') && $('#getOrg').length) reload();
         });
         var renewalStorageKey = 'voovi:invoice-renewal-saved:' + userId;
+        $(document).off('voovi:invoice-renewal-linked.companyInvoices').on('voovi:invoice-renewal-linked.companyInvoices', function () {
+            try { root.localStorage.setItem(renewalStorageKey, Date.now() + ':' + Math.random()); } catch (_) {}
+            if ($('#getOrg').length) reload();
+        });
         $(root).off('storage.companyInvoices').on('storage.companyInvoices', function (event) {
             var change = event.originalEvent;
             if (change && change.key === renewalStorageKey && change.newValue && $('#getOrg').length) reload();

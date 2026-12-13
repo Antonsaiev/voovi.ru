@@ -65,18 +65,8 @@ function company_invoice_number_line($number, $url, $label)
 
 function company_invoice_numbers_cell($invoice, $style)
 {
-    $cardUrl = VOOVI_MAIN_URL.'/komnete.php?'.http_build_query(array(
-        'id' => 1,
-        'rand' => $invoice['rand'],
-        'p' => 0,
-        'ogrn' => isset($invoice['orgh']) ? $invoice['orgh'] : $invoice['ogrn'],
-        'kli' => $invoice['idkli'],
-        'lico' => $invoice['lico'],
-        'gr' => $invoice['gr'],
-        'nomerschet' => $invoice['ns'],
-        'produkt' => $invoice['produkt'],
-        'inn' => $invoice['inn'],
-    ));
+    $invoice['ogrn'] = isset($invoice['orgh']) ? $invoice['orgh'] : $invoice['ogrn'];
+    $cardUrl = voovi_schet_card_url($invoice);
     $supplierUrl = trim((string)$invoice['url']);
     $supplierScheme = strtolower((string)parse_url($supplierUrl, PHP_URL_SCHEME));
     if (!in_array($supplierScheme, array('http', 'https'), true) || !filter_var($supplierUrl, FILTER_VALIDATE_URL)) {
@@ -91,7 +81,7 @@ function company_invoice_numbers_cell($invoice, $style)
     <?php
 }
 
-function company_invoice_action_cell($invoice, $user, $renewalList)
+function company_invoice_action_cell($invoice, $user, $renewalList, $allowRenewalLink = false)
 {
     $url = VOOVI_MAIN_URL.'/newschet.php?'.http_build_query(array(
         'id' => $invoice['idkli'],
@@ -112,6 +102,17 @@ function company_invoice_action_cell($invoice, $user, $renewalList)
         'type' => $renewalList ? 'prod' : '',
         'token' => voovi_schet_form_token('otkazschet.php:'.$invoice['rand'], $user),
     );
+    if ($allowRenewalLink) {
+        $settings['link-token'] = voovi_schet_form_token('link-invoice-renewal:'.$invoice['rand'], $user);
+        $settings['product'] = $invoice['name'];
+        $settings['renewal-dates'] = implode(' · ', array_filter(array(
+            in_array($invoice['tipprod'], array('Сертификат', 'Сер/Пос'), true) && company_invoice_date($invoice['dataprod'], '')
+                ? 'Сертификат '.date('d.m.Y', strtotime($invoice['dataprod'])) : '',
+            in_array($invoice['tipprod'], array('Поставка', 'Сер/Пос'), true) && company_invoice_date($invoice['datasert'], '')
+                ? 'Поставка '.date('d.m.Y', strtotime($invoice['datasert'])) : '',
+        )));
+        $settings['combined-renewal'] = $invoice['tipprod'] === 'Сер/Пос' ? '1' : '0';
+    }
     ?>
     <td class="company-invoice-actions-cell"><button type="button" class="company-invoice-actions-trigger" aria-haspopup="dialog" aria-label="Действия по счёту" title="Действия по счёту"<?php
     foreach ($settings as $key => $value) {
@@ -305,7 +306,7 @@ if ($_GET['tip'] === 'prod' && $_GET['tipi'] === '2') {
 <?php } ?>
 <td style="width: 7%;"><?echo $res['f_name'].' '.mb_substr($res['l_name'],0,1,'UTF-8'),'. '.mb_substr($res['o_name'],0,1,'UTF-8').'.';?></td>
 <?php company_invoice_reminder_cell($res, $invoiceActionUser); ?>
-<?php company_invoice_action_cell($res, $invoiceActionUser, true); ?>
+<?php company_invoice_action_cell($res, $invoiceActionUser, true, isset($renewalQueuePage)); ?>
 </tr>
 <?php
     endwhile;

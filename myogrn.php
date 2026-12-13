@@ -7,6 +7,7 @@ require_once 'invoice_money.php';
 require_once __DIR__.'/invoice_agency_form.php';
 require_once __DIR__.'/company_invoice_filters.php';
 require_once __DIR__.'/product_icon.php';
+require_once __DIR__.'/invoice_selection_details.php';
 
 # проверка авторизации
 if (isset($_COOKIE['id']) and isset($_COOKIE['hash'])) 
@@ -1690,39 +1691,7 @@ if ($newschetOldSchetQuery) {
         $newschetOldSchetOptions[] = $newschetOldSchet;
     }
 }
-$newschetOldSchetLines = array();
-$newschetOldLatestComments = array();
-if (count($newschetOldSchetOptions) > 0) {
-    $newschetOldRands = array();
-    foreach ($newschetOldSchetOptions as $newschetOldSchet) {
-        $newschetOldRands[] = "'".mysql_real_escape_string($newschetOldSchet['rand'])."'";
-    }
-    $newschetOldRandSql = implode(',', $newschetOldRands);
-    $newschetOldLinesQuery = mysql_query(
-        "SELECT s.rand, s.kvo, s.datasert, s.dataprod, t.name AS tariff_name
-         FROM schet s LEFT JOIN tarif t ON t.id = s.prod
-         WHERE s.`del` = '0' AND s.idkli = '".$newschetClientId."'
-           AND s.produkt = '".$newschetProductId."'
-           AND s.rand IN (".$newschetOldRandSql.") ORDER BY s.id"
-    );
-    if ($newschetOldLinesQuery) {
-        while ($newschetOldLine = mysql_fetch_assoc($newschetOldLinesQuery)) {
-            $newschetOldSchetLines[$newschetOldLine['rand']][] = $newschetOldLine;
-        }
-    }
-    $newschetOldCommentsQuery = mysql_query(
-        "SELECT c.schet, c.komment FROM schetoldkomment c
-         INNER JOIN (
-             SELECT schet, MAX(id) AS max_id FROM schetoldkomment
-             WHERE schet IN (".$newschetOldRandSql.") GROUP BY schet
-         ) latest ON latest.max_id = c.id"
-    );
-    if ($newschetOldCommentsQuery) {
-        while ($newschetOldComment = mysql_fetch_assoc($newschetOldCommentsQuery)) {
-            $newschetOldLatestComments[$newschetOldComment['schet']] = $newschetOldComment['komment'];
-        }
-    }
-}
+$newschetOldDetails = invoice_selection_details($newschetOldSchetOptions, $newschetClientId, $newschetProductId);
 
 ?>
 
@@ -1770,24 +1739,11 @@ $newschetInitialMode = $fromRenewal || $editingRenewal || $konturRenewal ? '2' :
         <div class="newschet-old-suggestions">
             <?php
             $newschetOldProductIcon = invoice_product_icon($newschetProduct);
-            $shipmentMonthNames = array(1=>'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
-                'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь');
             foreach ($newschetOldSchetOptions as $newschetOldSchet) {
-                $issueYear = (int)$newschetOldSchet['y'];
-                if ($issueYear > 0 && $issueYear < 100) { $issueYear += 2000; }
-                $issueMonth = (int)$newschetOldSchet['m'];
-                $issueDay = (int)$newschetOldSchet['d'];
-                $issueDate = checkdate($issueMonth, $issueDay, $issueYear)
-                    ? sprintf('%02d.%02d.%04d', $issueDay, $issueMonth, $issueYear)
-                    : $newschetOldSchet['data'];
-                $shipmentMonth = '—';
-                if (preg_match('/^(\d{2})(0[1-9]|1[0-2])$/D', (string)$newschetOldSchet['akt_date'], $shipmentParts)) {
-                    $shipmentMonth = $shipmentMonthNames[(int)$shipmentParts[2]].' 20'.$shipmentParts[1];
-                }
+                $issueDate = invoice_selection_issue_date($newschetOldSchet);
+                $shipmentMonth = invoice_selection_shipment_month($newschetOldSchet['akt_date']) ?: '—';
                 $oldRand = $newschetOldSchet['rand'];
-                $comment = isset($newschetOldLatestComments[$oldRand])
-                    ? $newschetOldLatestComments[$oldRand] : $newschetOldSchet['koment'];
-                $comment = trim(html_entity_decode(strip_tags(preg_replace('~<br\s*/?>|</(?:p|div)>~i', "\n", (string)$comment)), ENT_QUOTES, 'UTF-8'));
+                $comment = $newschetOldDetails[$oldRand]['comment'];
                 ?>
                 <div class="newschet-old-card">
                     <details class="newschet-old-details">
@@ -1823,25 +1779,17 @@ $newschetInitialMode = $fromRenewal || $editingRenewal || $konturRenewal ? '2' :
                                     <p><?php echo newschet_h($comment); ?></p>
                                 </div>
                             <?php } ?>
-                            <?php if (!empty($newschetOldSchetLines[$oldRand])) { ?>
+                            <?php if ($newschetOldDetails[$oldRand]['tariffs']) { ?>
                                 <div class="newschet-old-detail-section newschet-old-tariffs">
                                     <strong class="newschet-old-detail-section-title">Тарифы счёта</strong>
                                     <ul class="newschet-old-tariff-list">
-                                        <?php foreach ($newschetOldSchetLines[$oldRand] as $newschetOldLine) { ?>
+                                        <?php foreach ($newschetOldDetails[$oldRand]['tariffs'] as $newschetOldLine) { ?>
                                             <li class="newschet-old-tariff">
                                                 <strong><?php echo newschet_h($newschetOldLine['tariff_name'] ?: 'Тариф не указан'); ?></strong>
                                                 · <?php echo newschet_h($newschetOldLine['kvo']); ?> шт.
-                                                <?php
-                                                foreach (array('dataprod'=>'Продление поставки', 'datasert'=>'Продление сертификата') as $dateField=>$dateLabel) {
-                                                    $renewalDate = $newschetOldLine[$dateField];
-                                                    if ($renewalDate && $renewalDate !== '0000-00-00') {
-                                                        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $renewalDate, $dateParts)) {
-                                                            $renewalDate = $dateParts[3].'.'.$dateParts[2].'.'.$dateParts[1];
-                                                        }
-                                                        ?><span><?php echo newschet_h($dateLabel.': '.$renewalDate); ?></span><?php
-                                                    }
-                                                }
-                                                ?>
+                                                <?php foreach (invoice_selection_renewal_dates($newschetOldLine) as $dateLabel => $renewalDate) { ?>
+                                                    <span><?php echo newschet_h($dateLabel.': '.$renewalDate); ?></span>
+                                                <?php } ?>
                                             </li>
                                         <?php } ?>
                                     </ul>

@@ -27,7 +27,7 @@ function product_icon_is_sprite($url)
     return $url === '/img/product_icons_20x20.png';
 }
 
-function invoice_product_icon($product)
+function invoice_product_image_url($product)
 {
     $iconValue = isset($product['icon']) && $product['icon'] !== ''
         ? $product['icon'] : (isset($product['tel']) ? $product['tel'] : '');
@@ -35,13 +35,22 @@ function invoice_product_icon($product)
 
     if (!product_icon_is_sprite($iconUrl)
         && preg_match('~^/img/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.(?:png|jpe?g|gif)$~iD', $iconUrl)
-        && is_file(__DIR__.$iconUrl)) {
-        $name = isset($product['name']) ? $product['name'] : '';
-        $title = htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        return '<img src="'.$iconUrl.'" alt="" title="'.$title.'"'
-            .' class="invoice-product-link-icon" width="20" height="20">';
-    }
+        && is_file(__DIR__.$iconUrl)) { return $iconUrl; }
     return '';
+}
+
+function invoice_product_icon($product)
+{
+    $iconUrl = invoice_product_image_url($product);
+    if ($iconUrl === '') { return ''; }
+    $title = htmlspecialchars(isset($product['name']) ? $product['name'] : '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return '<img src="'.$iconUrl.'" alt="" title="'.$title.'"'
+        .' class="invoice-product-link-icon" width="20" height="20">';
+}
+
+function invoice_tariff_edit_url($invoiceNumber)
+{
+    return VOOVI_DOC_URL.'/payments/EditTarifSchet?n_schet='.rawurlencode((string)$invoiceNumber);
 }
 
 function invoice_product_link($product, $invoiceNumber, $openInNewTab = false)
@@ -50,7 +59,7 @@ function invoice_product_link($product, $invoiceNumber, $openInNewTab = false)
     $label = htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $content = invoice_product_icon($product).'<span class="invoice-product-link-label">'.$label.'</span>';
 
-    $url = VOOVI_DOC_URL.'/payments/EditTarifSchet?n_schet='.rawurlencode((string)$invoiceNumber);
+    $url = invoice_tariff_edit_url($invoiceNumber);
     $target = $openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
     return '<a class="invoice-product-link" href="'.htmlspecialchars($url, ENT_QUOTES, 'UTF-8').'"'
         .' title="Редактировать тариф счёта"'.$target.'>'.$content

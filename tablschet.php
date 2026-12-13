@@ -316,7 +316,7 @@ $organizations = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name FROM uslugi
 <div id="invoice-number-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
 
 <script src="/js/invoice-number-copy.js?v=2"></script>
-<script src="js/company-invoice-filters.js?v=renewal-scroll"></script>
+<script src="js/company-invoice-filters.js?v=renewal-link"></script>
 <script>
 VooviCompanyInvoiceFilters(jQuery, <?php echo json_encode((string)$userId); ?>);
 </script>

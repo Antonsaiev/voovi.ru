@@ -37,5 +37,9 @@ function voovi_organization_search_term_condition($term)
         return "inn = '".$match[1]."' AND kpp = '".$match[2]."'";
     }
 
+    if (preg_match('~^\s*([0-9]{10}|[0-9]{12})\s+["«„“]*\p{L}~u', $term, $match)) {
+        return "inn = '".$match[1]."'";
+    }
+
     return voovi_organization_search_text_condition("CONCAT(naim, ' ', inn)", $term);
 }

@@ -2,6 +2,11 @@
 
 if(substr_count($userdata['dotdel'], $row['otdel']) == 1){
 
+    if (!empty($render_kartklient_schet_table) && (string)$row['cher'] === '1') {
+        include __DIR__.'/kartklient_refused_invoice_row.php';
+        return;
+    }
+
     include __DIR__.'/savoir_payment_status.php';
     echo '<tr for="raz'.$row['rand'].'"';
     if ($row['akt'] == 1){
