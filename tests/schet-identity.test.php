@@ -64,6 +64,9 @@ function identity_test_reset()
         legacy_published_at DATETIME(6) NULL) ENGINE=InnoDB");
     identity_test_query('DROP TABLE IF EXISTS bills');
     identity_test_query('CREATE TABLE bills (BillId VARCHAR(128) PRIMARY KEY) ENGINE=InnoDB');
+    identity_test_query('DROP TABLE IF EXISTS prichotk');
+    identity_test_query('CREATE TABLE prichotk (id INT PRIMARY KEY, archived TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB');
+    identity_test_query('INSERT INTO prichotk (id, archived) VALUES (1, 0), (2, 0), (3, 1)');
     identity_test_query('DROP TABLE IF EXISTS jurnalskzi');
     identity_test_query('CREATE TABLE jurnalskzi (id INT AUTO_INCREMENT PRIMARY KEY,schet VARCHAR(366),schet_id BIGINT NULL) ENGINE=InnoDB');
     identity_test_query('DROP TABLE IF EXISTS ogrn');
@@ -552,6 +555,10 @@ try {
             mysql_real_escape_string($source['rand'])."'");
     };
     $resetRefusalFixture();
+    $archivedResult = $runRefusal(array('tipotkaz'=>'3') + $action);
+    identity_test_require(isset($archivedResult['error']) && strpos($archivedResult['error'], 'Причина отказа недоступна') !== false,
+        'Архивная причина доступна для нового отказа');
+    identity_test_require((int)identity_test_scalar('SELECT COUNT(*) FROM schet') === 4, 'Отказ с архивной причиной изменил счета');
     identity_test_query("CREATE TRIGGER fixture_fail_clone BEFORE INSERT ON schet FOR EACH ROW BEGIN IF NEW.rand<>'".
         mysql_real_escape_string($source['rand'])."' AND NEW.prod='fail' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture clone failure'; END IF; END");
     $action['creation_token'] = voovi_schet_form_token($actionScope,$actionUser);

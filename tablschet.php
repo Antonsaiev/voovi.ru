@@ -2,6 +2,9 @@
 # подключаем конфиг
 include 'conf.php';  
 require_once 'company_invoice_filters.php';
+require_once __DIR__.'/invoice_refusal_reason_access.php';
+$refusalSettingsUser = voovi_schet_session_user();
+$canManageRefusalReasons = voovi_refusal_reason_admin_allowed($refusalSettingsUser);
 session_start();
 $userId = (int)$_GET['id'];
 $ogrn = isset($_COOKIE['ogrn']) && ctype_digit((string)$_COOKIE['ogrn']) ? $_COOKIE['ogrn'] : '0';
@@ -273,9 +276,14 @@ $organizations = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name FROM uslugi
 </style>
 
 <div class="company-invoice-controls">
+    <div class="company-invoice-mode-bar<?php echo $canManageRefusalReasons ? ' has-reason-settings' : ''; ?>">
     <div id="companyInvoiceModes" class="company-invoice-modes" role="tablist" aria-label="Режим просмотра счетов">
         <button type="button" class="company-invoice-mode" id="companyInvoiceRenewalsTab" role="tab" value="2" aria-selected="true" aria-controls="companyInvoiceModePanel">Контроль продлений</button>
         <button type="button" class="company-invoice-mode" id="companyInvoiceWorkTab" role="tab" value="1" aria-selected="false" aria-controls="companyInvoiceModePanel" tabindex="-1">Работа со счетами</button>
+    </div>
+    <?php if ($canManageRefusalReasons) { ?>
+        <button type="button" class="company-reason-settings-trigger" id="companyReasonSettingsOpen" aria-haspopup="dialog">Причины отказа</button>
+    <?php } ?>
     </div>
     <section class="company-invoice-filter-area" aria-label="Фильтры счетов">
         <div class="company-invoice-filter-bar">
@@ -314,6 +322,7 @@ $organizations = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name FROM uslugi
     <div id="tablosn"></div>
 </div>
 <div id="invoice-number-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
+<?php if ($canManageRefusalReasons) { include __DIR__.'/invoice_refusal_reasons_panel.php'; } ?>
 
 <script src="/js/invoice-number-copy.js?v=2"></script>
 <script src="js/company-invoice-filters.js?v=renewal-link"></script>

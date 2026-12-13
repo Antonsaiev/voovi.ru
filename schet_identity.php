@@ -382,15 +382,25 @@ function voovi_validate_schet_tariffs($product, $rand, $data)
 }
 
 
-function voovi_schet_authenticated_user()
+function voovi_schet_session_user()
 {
     if (!isset($_COOKIE['id'], $_COOKIE['hash']) || !is_string($_COOKIE['id']) || !is_string($_COOKIE['hash'])) {
-        http_response_code(403); exit('Войдите в Voovi');
+        return null;
     }
     $user = mysql_fetch_assoc(voovi_schet_query("SELECT * FROM users WHERE users_id=".(int)$_COOKIE['id']." LIMIT 1"));
     if (!$user || (string)$user['users_id'] !== $_COOKIE['id'] || !hash_equals((string)$user['users_hash'], $_COOKIE['hash']) ||
         (string)$user['del_users'] !== '0' || (string)$user['uvl'] === '1' || (string)$user['tip'] === '88') {
-        http_response_code(403); exit('Нет доступа');
+        return null;
+    }
+    return $user;
+}
+
+function voovi_schet_authenticated_user()
+{
+    $user = voovi_schet_session_user();
+    if (!$user) {
+        http_response_code(403);
+        exit(isset($_COOKIE['id'], $_COOKIE['hash']) ? 'Нет доступа' : 'Войдите в Voovi');
     }
     return $user;
 }

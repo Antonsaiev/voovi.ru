@@ -45,6 +45,8 @@ try {
         $source[] = $row;
     }
     if (!$source) { throw new RuntimeException('Счёт больше не доступен. Обновите список.'); }
+    $activeReason = voovi_schet_query("SELECT id FROM prichotk WHERE id=$reason AND archived=0 FOR UPDATE");
+    if (!mysql_num_rows($activeReason)) { throw new VooviSchetException('Причина отказа недоступна. Выберите другую.'); }
     $changes = "dateotkaz='".date('Y-m-d')."',ktootkaz=".(int)$user['users_id'];
     if ($extension) { $changes .= ",prodlens='1',prodlenks='1'"; }
     if (!$shipped) { $changes .= ",cher='1',prichotk=".$reason; }

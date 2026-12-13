@@ -219,7 +219,7 @@
             <legend id="companyInvoiceReasonLabel">Причина отказа</legend>
             <div class="company-invoice-reasons" tabindex="0" aria-labelledby="companyInvoiceReasonLabel">
                 <?php
-                $reasons = mysql_query("SELECT id, value FROM prichotk ORDER BY id");
+                $reasons = mysql_query("SELECT id, value FROM prichotk WHERE archived=0 ORDER BY id");
                 if (!$reasons || !mysql_num_rows($reasons)) {
                     echo '<p class="company-invoice-reason-empty">Причины отказа недоступны.</p>';
                 }
