@@ -56,52 +56,6 @@ function voovi_money_format($value, $separator = ' ')
     return preg_replace('/\B(?=(\d{3})+(?!\d))/', $separator, $parts[0]).'.'.str_pad(isset($parts[1]) ? $parts[1] : '', 2, '0');
 }
 
-function voovi_invoice_print_parts($line, $basis = 'gross')
-{
-    // Делим только печатную строку: исходное количество, суммы и снимок не меняются.
-    if (!in_array($basis, array('gross','net'), true)) { throw new RuntimeException('Неизвестный вид цены документа'); }
-    $quantity = voovi_decimal($line['quantity']); $amount = voovi_decimal($line[$basis]);
-    $unitField = $basis === 'gross' ? 'price' : 'unit_net';
-    if (voovi_decimal_canonical($amount) === '0') { $line[$unitField] = '0.00'; return array($line); }
-    if ($quantity <= 0) { throw new RuntimeException('Нельзя согласовать сумму строки с неположительным количеством'); }
-    $ratio = 'CAST(('.$amount.') AS DECIMAL(65,30))/CAST(('.$quantity.') AS DECIMAL(65,30))';
-    $prices = voovi_money_sql('CAST(ROUND('.$ratio.',2) AS DECIMAL(65,2)),CAST(FLOOR(('.$ratio.')*100)/100 AS DECIMAL(65,2))');
-    if ($prices[0] === null || $prices[1] === null) { throw new RuntimeException('Нельзя согласовать количество и стоимость печатной строки'); }
-    $check = voovi_money_sql('ROUND(('.$prices[0].')*('.$quantity.'),2)=('.$amount.')');
-    if ($check[0] === '1') { $line[$unitField] = $prices[0]; return array($line); }
-    $low = voovi_decimal($prices[1]);
-    $higher = '(('.$amount.')-('.$low.')*('.$quantity.'))/0.01';
-    $fraction = explode('.', voovi_decimal_canonical($quantity), 2);
-    $scale = max(2, isset($fraction[1]) ? strlen($fraction[1]) : 0);
-    if ($scale > 30) { throw new RuntimeException('Слишком точное количество для печатной строки'); }
-    $step = '0.'.str_repeat('0', $scale-1).'1';
-    // Соседние деления нужны, когда округление двух половин копейки даёт лишнюю копейку.
-    foreach (array($higher, '('.$higher.')-'.$step, '('.$higher.')+'.$step) as $candidate) {
-        $values = voovi_money_sql('('.$quantity.')-('.$candidate.'),('.$candidate.'),'.
-            'CAST(ROUND((('.$quantity.')-('.$candidate.'))*('.$low.'),2) AS DECIMAL(20,2)),'.
-            'CAST(ROUND(('.$candidate.')*(('.$low.')+0.01),2) AS DECIMAL(20,2)),'.
-            '(('.$candidate.')>=0 AND ('.$candidate.')<=('.$quantity.'))');
-        if (in_array(null, $values, true) || $values[4] !== '1' ||
-            voovi_money_cents($values[2])+voovi_money_cents($values[3]) !== voovi_money_cents($amount)) { continue; }
-        $parts = array();
-        foreach (array(array($values[0],$low,$values[2]),
-            array($values[1],voovi_money_from_cents(voovi_money_cents($low)+1),$values[3])) as $part) {
-            if (voovi_decimal($part[0]) <= 0) { continue; }
-            $copy = $line; $copy['quantity'] = voovi_decimal_canonical($part[0]);
-            $copy[$unitField] = $part[1]; $copy[$basis] = $part[2]; $parts[] = $copy;
-        }
-        $vat = voovi_allocate_cents(array_column($parts, $basis), $line['vat']);
-        foreach ($parts as $index=>&$part) {
-            $part['vat'] = voovi_money_from_cents($vat[$index]);
-            if ($basis === 'gross') { $part['net'] = voovi_money_from_cents(voovi_money_cents($part['gross'])-$vat[$index]); }
-            else { $part['gross'] = voovi_money_from_cents(voovi_money_cents($part['net'])+$vat[$index]); }
-        }
-        unset($part);
-        return $parts;
-    }
-    throw new RuntimeException('Нельзя согласовать количество и стоимость печатной строки');
-}
-
 function voovi_money_cents($value)
 {
     $parts = explode('.', voovi_decimal($value), 2);
@@ -167,9 +121,21 @@ function voovi_allocate_cents($weights, $total)
     return $cents;
 }
 
+function voovi_included_vat_sql($amount, $rate)
+{
+    if ($rate <= 0) { return '0.00'; }
+    return 'CAST(ROUND(CAST('.voovi_decimal($amount).' AS DECIMAL(50,22))*'.$rate.'/(100+'.$rate.'),2) AS DECIMAL(20,2))';
+}
+
+function voovi_document_unit_sql($amount, $quantity)
+{
+    if ($quantity <= 0) { return '0.00'; }
+    return 'CAST(ROUND(CAST('.voovi_decimal($amount).' AS DECIMAL(65,30))/'.$quantity.',2) AS DECIMAL(65,2))';
+}
+
 function voovi_invoice_amounts($lines, $total, $rate)
 {
-    // Общий сохранённый итог первичен. Копейки строк и НДС — по наибольшим остаткам.
+    // Общий сохранённый итог первичен. Только стоимость с налогом распределяем по наибольшим остаткам.
     $gross = voovi_money_round($total);
     $rate = voovi_decimal($rate);
     if (!$lines) { return array('lines'=>array(), 'gross'=>$gross, 'vat'=>'0.00', 'net'=>$gross); }
@@ -180,20 +146,21 @@ function voovi_invoice_amounts($lines, $total, $rate)
     }
     $weights = voovi_money_sql(implode(',', $weights));
     $cents = voovi_allocate_cents($weights, $gross);
-    $vatTotal = '0.00';
-    if ($rate > 0) {
-        $row = voovi_money_sql('CAST(ROUND(('.$gross.')*'.$rate.'/(100+'.$rate.'),2) AS DECIMAL(20,2))');
-        $vatTotal = $row[0];
+    // НДС каждой позиции и итог вычисляем независимо одним запросом.
+    $taxes = array(voovi_included_vat_sql($gross, $rate));
+    foreach ($cents as $value) {
+        $taxes[] = voovi_included_vat_sql(voovi_money_from_cents($value), $rate);
     }
-    $vatCents = voovi_allocate_cents(array_map('voovi_money_from_cents', $cents), $vatTotal);
+    $vat = voovi_money_sql(implode(',', $taxes));
+    $vatTotal = array_shift($vat);
     $result = array(); $units = array();
     foreach ($lines as $index=>$line) {
         $quantity = voovi_decimal($line['quantity']);
         $amount = voovi_money_from_cents($cents[$index]);
-        $net = voovi_money_from_cents($cents[$index]-$vatCents[$index]);
-        $units[] = $quantity > 0 ? 'CAST(ROUND(('.$amount.')/'.$quantity.',2) AS DECIMAL(20,2)), CAST(ROUND(('.$net.')/'.$quantity.',2) AS DECIMAL(20,2))' : '0.00,0.00';
-        $result[$index] = array('quantity'=>$quantity, 'gross'=>$amount, 'vat'=>voovi_money_from_cents($vatCents[$index]),
-            'net'=>$net);
+        $net = voovi_money_from_cents($cents[$index] - voovi_money_cents($vat[$index]));
+        $units[] = voovi_document_unit_sql($amount, $quantity);
+        $units[] = voovi_document_unit_sql($net, $quantity);
+        $result[$index] = array('quantity'=>$quantity, 'gross'=>$amount, 'vat'=>$vat[$index], 'net'=>$net);
     }
     $values = voovi_money_sql(implode(',', $units));
     foreach (array_keys($lines) as $offset=>$index) {
@@ -206,12 +173,20 @@ function voovi_invoice_amounts($lines, $total, $rate)
 
 function voovi_invoice_document_amounts($rand, $invoice, $rate)
 {
-    $query = mysql_query("SELECT s.id,s.prod,s.kvo,s.skidka,s.summa,t.price FROM schet s LEFT JOIN tarif t ON t.id=s.prod
+    $query = mysql_query("SELECT s.id,s.prod,s.kvo,s.skidka,s.summa,s.ns,s.idkli,s.price AS invoice_total,
+        t.id AS tariff_id,t.price,t.name,t.shtuk FROM schet s LEFT JOIN tarif t ON t.id=s.prod
         WHERE s.`del`='0' AND s.rand='".mysql_real_escape_string((string)$rand)."' AND COALESCE(s.prod,'') NOT IN ('','0') ORDER BY s.id");
     if (!$query) { throw new RuntimeException('Не удалось прочитать состав счёта'); }
-    $lines = array(); $ids = array(); $snapshots = array();
+    $lines = array(); $labels = array(); $snapshots = array();
+    $identity = null;
     while ($row = mysql_fetch_assoc($query)) {
-        $ids[] = $row['id'];
+        $current = array($row['ns'], $row['idkli'], voovi_decimal_canonical($row['invoice_total']));
+        if ($identity !== null && $identity !== $current) {
+            throw new RuntimeException('В строках счёта указаны разные реквизиты или итоги. Проверьте состав счёта.');
+        }
+        $identity = $current;
+        if ($row['tariff_id'] === null) { throw new RuntimeException('Не найден тариф строки счёта'); }
+        $labels[$row['id']] = array('name'=>$row['name'], 'shtuk'=>$row['shtuk']);
         $lines[] = array('price'=>$row['price'], 'quantity'=>$row['kvo'], 'discount'=>$row['skidka']);
         $stored = trim((string)$row['summa']);
         $snapshot = null;
@@ -230,7 +205,7 @@ function voovi_invoice_document_amounts($rand, $invoice, $rate)
     }
     $frozen = count(array_filter($snapshots));
     $totalCents = 0;
-    $travel = !empty($invoice['goroddd']) && $invoice['goroddd'] != 162534 &&
+    $travel = voovi_decimal($invoice['goroddd']) > 0 && $invoice['goroddd'] != 162534 &&
         voovi_decimal($invoice['kvogorod']) > 0;
     if ($frozen) {
         foreach ($snapshots as $index=>$snapshot) {
@@ -252,7 +227,7 @@ function voovi_invoice_document_amounts($rand, $invoice, $rate)
         }
     }
     if ($travel) {
-        $ids[] = 'travel';
+        $labels['travel'] = array('name'=>voovi_invoice_travel_name($invoice), 'shtuk'=>'выезд');
         $line = array('price'=>$invoice['goroddd'], 'quantity'=>$invoice['kvogorod'], 'discount'=>$invoice['skidka']);
         if ($frozen && $snapshots[0]) { $line['amount'] = $snapshots[0]['t'][0]; }
         $lines[] = $line;
@@ -277,8 +252,18 @@ function voovi_invoice_document_amounts($rand, $invoice, $rate)
             foreach ($cents as $index=>$amount) { $lines[$index]['amount'] = voovi_money_from_cents($amount); }
         }
     }
+    if (!$lines && voovi_decimal($invoice['price']) != 0) {
+        throw new RuntimeException('В счёте нет позиций для печати');
+    }
     $amounts = voovi_invoice_amounts($lines, $invoice['price'], $rate);
-    $amounts['items'] = $ids ? array_combine($ids, $amounts['lines']) : array();
+    $amounts['items'] = array();
+    foreach (array_keys($labels) as $index=>$id) {
+        $line = $amounts['lines'][$index];
+        if ($line['quantity'] < 0 || ($line['quantity'] == 0 && $line['gross'] != 0)) {
+            throw new RuntimeException('Нельзя согласовать сумму строки с неположительным количеством');
+        }
+        $amounts['items'][$id] = $line + $labels[$id];
+    }
     return $amounts;
 }
 

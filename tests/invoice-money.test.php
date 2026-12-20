@@ -24,6 +24,14 @@ money_test_equal(voovi_invoice_form_total(array(array('id'=>1,'price'=>'100')),
 
 $result = voovi_invoice_amounts(array(array('price'=>'0.005','quantity'=>1),array('price'=>'0.005','quantity'=>1)), '0.01', 0);
 money_test_equal(array_column($result['lines'],'gross'), array('0.01','0.00'), 'Распределение копейки');
+$legacy = array();
+foreach (array(2500,1000,3400,1500,7000,2500) as $index=>$price) {
+    $legacy[] = array('quantity'=>'1', 'price'=>$price,
+        'discount'=>$index >= 3 ? '37.2727272727272727272727272727' : '0');
+}
+$result = voovi_invoice_amounts($legacy, '6900', 0);
+money_test_equal(array_column($result['lines'], 'gross'),
+    array('1250.00','500.00','1700.00','470.46','2195.45','784.09'), 'Порядок строк при равных остатках');
 $result = voovi_invoice_amounts(array(array('price'=>100,'quantity'=>1),array('price'=>200,'quantity'=>1)), '500.00', 20);
 money_test_equal(array_column($result['lines'],'gross'), array('166.67','333.33'), 'Сохранённый исторический итог');
 money_test_equal(array($result['gross'],$result['vat'],$result['net']), array('500.00','83.33','416.67'), 'Итоговый НДС');
@@ -39,40 +47,34 @@ foreach ($result['lines'] as $line) {
     $net += voovi_money_cents($line['net']);
     if (voovi_money_cents($line['net']) < 0) { throw new RuntimeException('Отрицательная сумма без НДС'); }
 }
-money_test_equal(array($gross,$vat,$net),array(100,18,82),'Суммы строк и НДС сходятся');
-money_test_equal(voovi_money_format('1234567.89'), '1 234 567.89', 'Отображение без float');
-$result = voovi_invoice_amounts(array(array('price'=>'100','quantity'=>'3','amount'=>'100')), '100.00', 20);
-$parts = voovi_invoice_print_parts($result['lines'][0]);
-money_test_equal(array_column($parts,'quantity'), array('2','1'), 'Количество распределено между прежними позициями');
-money_test_equal(array_column($parts,'price'), array('33.33','33.34'), 'Цена единицы содержит только копейки');
-money_test_equal(array($result['gross'],$result['vat'],$result['net']),
-    array('100.00','16.67','83.33'), 'Разделение печати не меняет исходные суммы и НДС');
-// Реальная арифметика скидки: исходную базу не читаем, используем только числовые входы.
-$total = voovi_invoice_form_total(array(array('id'=>1,'price'=>'8')),
-    array('input1'=>'219','skidka'=>'42.9'));
-money_test_equal($total,'1000.39','Скидка сохраняет точный итог строки');
-$result = voovi_invoice_amounts(array(array('price'=>'8','quantity'=>'219','discount'=>'42.9')), $total,0);
-$parts = voovi_invoice_print_parts($result['lines'][0]);
-money_test_equal(array_column($parts,'quantity'),array('44','175'),'Разделение количества после скидки');
-money_test_equal(array_column($parts,'price'),array('4.56','4.57'),'Копеечные цены после скидки');
-money_test_equal(array_column($parts,'gross'),array('200.64','799.75'),'Части сохраняют итог 1000.39');
-foreach (array('gross','net') as $basis) {
-    foreach (array(array('3','100.00'),array('1.5','1.00'),array('0.125','1.00'),
-        array('0.003','0.01'),array('7','1.00'),array('12345678901234','100.00')) as $case) {
-        $line = voovi_invoice_amounts(array(array('price'=>'100','quantity'=>$case[0],'amount'=>$case[1])), $case[1],20);
-        $source = $line['lines'][0]; $parts = voovi_invoice_print_parts($source,$basis);
-        $quantities = array(); $sums = array('gross'=>0,'net'=>0,'vat'=>0);
-        foreach ($parts as $part) {
-            $quantities[] = voovi_decimal($part['quantity']);
-            $unit = $part[$basis === 'gross' ? 'price' : 'unit_net'];
-            money_test_equal(preg_match('/^-?\d+\.\d{2}$/D',$unit),1,'В печатной цене только два знака');
-            $product = voovi_money_sql('CAST(ROUND(('.$unit.')*('.voovi_decimal($part['quantity']).'),2) AS DECIMAL(20,2))');
-            money_test_equal($product[0],$part[$basis],'Цена × количество соответствует печатной сумме');
-            foreach ($sums as $key=>$unused) { $sums[$key] += voovi_money_cents($part[$key]); }
-        }
-        $quantitySum = voovi_money_sql('('.implode('+',$quantities).')=('.$case[0].')');
-        money_test_equal($quantitySum[0],'1','Разделение сохраняет дробное количество');
-        foreach ($sums as $key=>$sum) { money_test_equal($sum,voovi_money_cents($source[$key]),'Части сохраняют '.$key); }
-    }
+money_test_equal(array($gross,$vat,$net),array(100,0,100),'НДС копеечных строк не подгоняется под итог');
+
+$lines = array();
+foreach (array('300', '400', '1250', '800') as $value) {
+    $lines[] = array('price'=>$value, 'quantity'=>'1');
 }
-echo "PHP invoice money: exact total, saved total, travel, discounts and VAT — OK\n";
+$result = voovi_invoice_amounts($lines, '2750.00', 5);
+money_test_equal(array_column($result['lines'], 'vat'), array('14.29','19.05','59.52','38.10'), 'Налог каждой позиции');
+money_test_equal(array($result['gross'],$result['vat'],$result['net']),
+    array('2750.00','130.95','2619.05'), 'НДС от итога округляется один раз');
+foreach (array(0=>'0.00',5=>'314.29',7=>'431.78',10=>'600.00',20=>'1100.00',22=>'1190.16') as $rate=>$vat) {
+    $result = voovi_invoice_amounts(array(array('price'=>'2200','quantity'=>'3')), '6600', $rate);
+    money_test_equal(count($result['lines']), 1, 'По одной позиции на тариф');
+    money_test_equal(array($result['lines'][0]['price'],$result['lines'][0]['vat'],$result['vat']),
+        array('2200.00',$vat,$vat), 'Цена с налогом и НДС '.$rate.'%');
+}
+$result = voovi_invoice_amounts(array(array('price'=>'100','quantity'=>'3','amount'=>'100')), '100.00', 20);
+money_test_equal($result['lines'][0], array('quantity'=>'3','gross'=>'100.00','vat'=>'16.67',
+    'net'=>'83.33','price'=>'33.33','unit_net'=>'27.78'), 'Копейка не дробит позицию');
+$total = voovi_invoice_form_total(array(array('id'=>1,'price'=>'8')), array('input1'=>'219','skidka'=>'42.9'));
+$result = voovi_invoice_amounts(array(array('price'=>'8','quantity'=>'219','discount'=>'42.9')), $total,0);
+money_test_equal(array($result['lines'][0]['quantity'],$result['lines'][0]['price'],$result['gross']),
+    array('219','4.57','1000.39'), 'Скидка и сумма строки не меняются при округлении цены');
+foreach (array(array('1.5','1.00','0.67'),array('0.125','1.00','8.00'),array('0.003','0.01','3.33'),
+        array('7','1.00','0.14'),array('12345678901234','100.00','0.00')) as $case) {
+    $result = voovi_invoice_amounts(array(array('quantity'=>$case[0],'amount'=>$case[1])), $case[1],20);
+    money_test_equal(count($result['lines']),1,'Количество не делится');
+    $line = $result['lines'][0];
+    money_test_equal(array($line['quantity'],$line['gross'],$line['price']),$case,'Точность количества и стоимости');
+}
+echo "PHP invoice money: totals, discounts, VAT and unit prices — OK\n";

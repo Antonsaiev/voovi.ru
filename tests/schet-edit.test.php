@@ -16,9 +16,9 @@ foreach (array('data','deistvie','users','gmd','tip') as $field) {
     identity_test_query('ALTER TABLE aktivn ADD COLUMN `'.$field.'` VARCHAR(366)');
 }
 identity_test_query('CREATE TABLE tarif_parent(id INT PRIMARY KEY,product_id INT,active INT) ENGINE=InnoDB');
-identity_test_query('CREATE TABLE tarif(id INT PRIMARY KEY,sync_id INT,parent VARCHAR(20),`del` CHAR(1),gen CHAR(1),price VARCHAR(20)) ENGINE=InnoDB');
+identity_test_query('CREATE TABLE tarif(id INT PRIMARY KEY,sync_id INT,parent VARCHAR(20),`del` CHAR(1),gen CHAR(1),price VARCHAR(20),name VARCHAR(60),shtuk VARCHAR(10)) ENGINE=InnoDB');
 identity_test_query("INSERT INTO tarif_parent VALUES(1,1,1),(2,1,1),(3,1,1)");
-identity_test_query("INSERT INTO tarif VALUES(55,1,'1','0','1','100'),(56,2,'1','0','0','200'),(57,3,'1','0','0','300')");
+identity_test_query("INSERT INTO tarif(id,sync_id,parent,`del`,gen,price) VALUES(55,1,'1','0','1','100'),(56,2,'1','0','0','200'),(57,3,'1','0','0','300')");
 identity_test_query("ALTER TABLE bills ADD COLUMN id INT NOT NULL DEFAULT 1, ADD COLUMN Number VARCHAR(100),
     ADD COLUMN PayerInn VARCHAR(30), ADD COLUMN status VARCHAR(24), ADD COLUMN IsVisibleToPartner INT NULL");
 $sourceSql = mysql_real_escape_string($source['rand']);
@@ -134,7 +134,7 @@ identity_test_require(!isset($document['items']['travel']), 'Служебное 
 foreach ($printSnapshots as $id=>$snapshot) {
     identity_test_query("UPDATE schet SET summa='".mysql_real_escape_string($snapshot)."' WHERE id=".(int)$id);
 }
-foreach (array(array('450','0'), array('450',''), array('162534','2'), array('162534.00','2')) as $case) {
+foreach (array(array('0.00','1'), array('450','0'), array('450',''), array('162534','2'), array('162534.00','2')) as $case) {
     $withoutTravel = array_merge($header, array('goroddd'=>$case[0], 'kvogorod'=>$case[1]));
     $document = voovi_invoice_document_amounts($source['rand'], $withoutTravel, 20);
     identity_test_require(!isset($document['items']['travel']) && $document['gross'] === '720.00',

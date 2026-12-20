@@ -4,12 +4,12 @@
 <?php
 include 'conf.php';  
 include 'invoice_action.php';
-include 'nds.php';
-$pav = "SELECT * FROM schet WHERE del = '0' AND rand = $_GET[id]";
+require_once __DIR__.'/invoice_print.php';
+$pav = "SELECT * FROM schet WHERE del = '0' AND rand = '".mysql_real_escape_string((string)$_GET['id'])."' ORDER BY id LIMIT 1";
 $pavresult = mysql_query($pav);
 $pavoir = mysql_fetch_array($pavresult);
 
-$sch = "SELECT DISTINCT nomerschet,kolichschet,oferta,prodlen,generac,name,lico,rand,otdel,filial,god,nomerdog,data,produkt,price,kto,inn,kpp,koment,ogrn,skidka,d,m,y FROM schet WHERE del = '0' AND rand ='".$_GET['id']."'  ORDER BY id DESC";
+$sch = "SELECT DISTINCT nomerschet,kolichschet,oferta,prodlen,generac,name,lico,rand,otdel,filial,god,nomerdog,data,produkt,price,kto,inn,kpp,koment,ogrn,skidka,d,m,y FROM schet WHERE del = '0' AND rand ='".mysql_real_escape_string((string)$_GET['id'])."'  ORDER BY id DESC";
 $schetresult = mysql_query($sch);
 $schet = mysql_fetch_array($schetresult);
 
@@ -27,14 +27,10 @@ $savoir = mysql_fetch_array($savresult);
 
 // --- НДС из счета ---
 $nds_info = nds_parse(isset($pavoir['nds']) ? $pavoir['nds'] : '');
-$nds_code = $nds_info['code'];
-$nds_rate = (float)$nds_info['rate'];
-
-$nds_col_text = ($nds_rate > 0) ? ('НДС: '.(int)$nds_rate.'%') : 'Без НДС';
+$invoiceAmounts = voovi_print_amounts($_GET['id'], $pavoir, $nds_info['rate']);
 
 
-// На всякий — нормализуем итоговую сумму
-$total_sum = (float)str_replace(array(' ', ' ', ','), array('', '', '.'), (string)$pavoir['price']);
+
 
 
 $fsdhhgf = "SELECT * FROM ogrn WHERE ogrn =".$pavoir['ogrn'];
@@ -269,185 +265,8 @@ color:black">&nbsp;</span></p>
    </td>
   </tr>
  </thead>';
-$sum_vat = 0.0;
-$i = 1;
-$query = mysql_query("SELECT * FROM schet WHERE del = '0' AND rand = '".$_GET['id']."'");
-while($row = mysql_fetch_array($query)) {
-if(!empty($row['prod'])){
-$rpod = "SELECT * FROM tarif WHERE id =".$row['prod'];
-$resultrpod = mysql_query($rpod);
-$personrpod = mysql_fetch_array($resultrpod);
-
-$vowels = array(" "," ");
-$price = str_replace($vowels, "", $personrpod['price']);
-//echo number_format($price, 2, '.', ',');
-$qty = (float)$row['kvo'];
-$unit_gross = (float)str_replace(',', '.', (string)$price);
-$line_gross = round($unit_gross * $qty, 2);
-$line_vat   = nds_included_sum($line_gross, $nds_rate);
-$sum_vat   += $line_vat;
-
-$str .=  "<tr><td  width=26 style='width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt'><p class=MsoNormal align=center style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:center;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>".$i++.'</span></p></td><td  width=26 style="width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt"><p class=MsoNormal style="margin-bottom:0cm;margin-bottom:.0001pt;text-align:
-  justify;text-justify:inter-ideograph;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:Times;color:black">'.$personrpod['name'].'</span></p></td><td  width=26 style="width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt"><p class=MsoNormal align=center style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:center;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:Times;color:black">'.$personrpod['shtuk'].'</span></p></td><td  width=26 style="width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt"><p class=MsoNormal align=center style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:center;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:Times;color:black">'.$row['kvo'].'</span></p></td><td  width=26 style="width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt"><p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:Times;color:black">'.number_format($price, 2, '.', ',').'</span></p></td><td  width=26 style="width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt"><p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:Times;color:black">';
-$str .= $nds_col_text;
-$str .=  '</span></p></td><td  width=26 style="width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt"><p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:Times;color:black">'.number_format($line_gross, 2, '.', ',').'</span></p></td></tr>';
-}
-}
-
-  if ($pavoir['goroddd'] > 0 && $pavoir['goroddd'] != 162534){
-  $str .=  "
- <tr>
-  <td width=26 style='width:19.8pt;border:solid black 1.0pt;border-top:none;
-  padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=center style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:center;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>-</span></p>
-  </td>
-  <td width=340 style='width:255.1pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal style='margin-bottom:0cm;margin-bottom:.0001pt;text-align:
-  justify;text-justify:inter-ideograph;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>Выезд</span></p>
-  </td>
-  <td width=34 style='width:25.5pt;border-top:none;border-left:none;border-bottom:
-  solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=center style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:center;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>км</span></p>
-  </td>
-  <td width=53 style='width:65.65pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=center style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:center;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>"; 
-  if($pavoir['goroddd'] == 450){
-  $str .=  "Пятигорск (".$pavoir['kvogorod'].")";
-  } else if($pavoir['goroddd'] == 750){
-  $str .=  "КМВ (".$pavoir['kvogorod'].")";
-  } else if($pavoir['goroddd'] == 1500){
-  $str .=  "Георгиевск (".$pavoir['kvogorod'].")";
-  }else{
-  $str .=  $pavoir['goroddd'] / 23 ."(".$pavoir['kvogorod'].")";
-  }
-  $str .= "</span></p>
-  </td>
-  <td width=76 style='width:56.65pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=right style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>"; 
-  if($pavoir['goroddd'] == 450){
-  $str .=  number_format(450, 2, '.', ',');
-  } else if($pavoir['goroddd'] == 750){
-  $str .=  number_format(750, 2, '.', ',');
-  } else if($pavoir['goroddd'] == 1500){
-  $str .=  number_format(1500, 2, '.', ',');
-  }else{
-  $str .=  number_format(23, 2, '.', ',');
-  }
-  $str .= "</span></p>
-  </td>
-  <td width=76 style='width:56.65pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=right style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none'><span style='font-size:8.0pt;font-family:Times;color:black'>".$nds_col_text."</span></p>
-  </td>
-  <td width=76 style='width:56.65pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=right style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>";
-
-$line_gross = round($pavoir['goroddd'] * $pavoir['kvogorod'], 2);
-$line_vat   = nds_included_sum($line_gross, $nds_rate);
-$sum_vat   += $line_vat;
-
-$str .= number_format($line_gross, 2, '.', ',');
-  
-  $str .= "</span></p>
-  </td>
- </tr>
- ";
-  }
- 
-  if ($pavoir['skidka'] > 0){
-  $str .=  "<span style='font-size:10.0pt;font-family:
-  Times;color:black'>КПП:</span>
- <tr>
-  <td width=604 colspan=6 style='width:453.35pt;border:solid black 1.0pt;
-  border-top:none;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=right style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none'><b><span
-  style='font-size:8.0pt;font-family:Times;color:black'>Скидка:</span></b></p>
-  </td>
-  <td width=76 style='width:56.65pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt'>
-  <p class=MsoNormal align=right style='margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none'><span
-  style='font-size:8.0pt;font-family:Times;color:black'>";$str .=  number_format($pavoir['skidka'], 2, '.', ',');$str .= " %</span></p>
-  </td>
- </tr>
- ";
-  }
-
- 
- $str .= '<tr>
-  <td width=604 colspan=6 style="width:453.35pt;border:solid black 1.0pt;
-  border-top:none;padding:1.4pt 2.8pt 1.4pt 2.8pt">
-  <p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none"><b><span
-  style="font-size:8.0pt;font-family:"Times","serif";color:black">Итого:</span></b></p>
-  </td>
-  <td width=76 style="width:56.65pt;border-top:none;border-left:none;
-  border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt">
-  <p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-  text-align:right;line-height:normal;text-autospace:none"><span
-  style="font-size:8.0pt;font-family:"Times","serif";color:black">'.number_format($pavoir['price'], 2, '.', ',').'</span></p>
-  </td>
- </tr>';
-
-// <-- ВОТ СЮДА вставляем строку "В т.ч. НДС ..."
-if ($nds_code !== 'none') {
-    $nds_sum = round($sum_vat, 2);
-
-    $str .= '<tr>
-    <td width=604 colspan=6 style="width:453.35pt;border:solid black 1.0pt;
-    border-top:none;padding:1.4pt 2.8pt 1.4pt 2.8pt">
-    <p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-    text-align:right;line-height:normal;text-autospace:none"><b><span
-    style="font-size:8.0pt;font-family:&quot;Times&quot;,&quot;serif&quot;;color:black">В т.ч. НДС '.$nds_rate.'%:</span></b></p>
-    </td>
-    <td width=76 style="width:56.65pt;border-top:none;border-left:none;
-    border-bottom:solid black 1.0pt;border-right:solid black 1.0pt;padding:1.4pt 2.8pt 1.4pt 2.8pt">
-    <p class=MsoNormal align=right style="margin-bottom:0cm;margin-bottom:.0001pt;
-    text-align:right;line-height:normal;text-autospace:none"><span
-    style="font-size:8.0pt;font-family:&quot;Times&quot;,&quot;serif&quot;;color:black">'.number_format($nds_sum, 2, '.', ',').'</span></p>
-    </td>
-  </tr>';
-}
-
+$str .= voovi_invoice_print_rows($invoiceAmounts, $pavoir, $nds_info, ',');
 $str .= '
-
 </table>
 <br>
 <br>

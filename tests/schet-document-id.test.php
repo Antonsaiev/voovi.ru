@@ -1,13 +1,14 @@
 <?php
 // Реальные читающие блоки schet.php: без HTTP, авторизационных подмен и записи файлов.
+require_once dirname(__DIR__).'/invoice_print.php';
 $page = file_get_contents(dirname(__DIR__).'/schet.php');
 $inputStart = strpos($page, "\$id = isset(\$_GET['id'])");
 $headerStart = strpos($page, '$pav = ', $inputStart);
 $headerEnd = strpos($page, '$kli = ', $headerStart);
-$amountsStart = strpos($page, '$invoiceAmounts = voovi_invoice_document_amounts(');
+$amountsStart = strpos($page, '$invoiceAmounts = voovi_print_amounts(');
 $amountsEnd = strpos($page, ';', $amountsStart)+1;
-$rowsStart = strpos($page, "\$sum_vat = \$invoiceAmounts['vat'];");
-$rowsEnd = strpos($page, "  if (\$pavoir['skidka'] > 0)", $rowsStart);
+$rowsStart = strpos($page, '$str .= voovi_invoice_print_rows(');
+$rowsEnd = strpos($page, ';', $rowsStart) + 1;
 identity_test_require($inputStart !== false && $headerStart !== false && $headerEnd !== false &&
     $amountsStart !== false && $amountsEnd > $amountsStart && $rowsStart !== false && $rowsEnd !== false,
     'Не найдены реальные блоки чтения счёта');
@@ -19,7 +20,7 @@ $rowsBlock = substr($page, $rowsStart, $rowsEnd-$rowsStart);
 // TEMPORARY скрывают только тестовые таблицы на текущем подключении и удаляются ниже.
 identity_test_query('CREATE TEMPORARY TABLE schet(id INT PRIMARY KEY,prod INT,kvo VARCHAR(20),summa TEXT,`del` CHAR(1),'.
     implode(',',array_map(function($field) { return '`'.$field.'` VARCHAR(366) NOT NULL DEFAULT \'\''; },
-        array('ns','nomerschet','kolichschet','oferta','prodlen','generac','name','lico','rand','otdel','filial','god',
+        array('ns','idkli','nomerschet','kolichschet','oferta','prodlen','generac','name','lico','rand','otdel','filial','god',
             'nomerdog','data','produkt','price','kto','inn','kpp','koment','ogrn','skidka','d','m','y','goroddd','kvogorod'))).')');
 identity_test_query('CREATE TEMPORARY TABLE tarif(id INT PRIMARY KEY,price VARCHAR(20),name VARCHAR(30),shtuk VARCHAR(10))');
 try {
@@ -38,7 +39,7 @@ try {
             eval($inputBlock); eval($headerBlock);
             identity_test_require($id === $rand && $pavoir['rand'] === $rand && $schet['rand'] === $rand,
                 'Реальное чтение шапки изменило строковый rand');
-            $nds_rate = 20; $nds_col_text = 'НДС: 20%'; $str = '';
+            $nds_rate = 20; $nds_info = nds_parse('vat20'); $str = '';
             eval($amountsBlock); eval($rowsBlock);
             identity_test_require($invoiceAmounts['gross'] === '100.00' &&
                 array_column($invoiceAmounts['lines'],'gross') === array('30.00','70.00') &&
@@ -49,14 +50,24 @@ try {
             foreach ($printedRows[1] as $printedRow) {
                 preg_match_all('/<td\b[^>]*>(.*?)<\/td>/s',$printedRow,$cells);
                 $cells = array_map(function($cell) { return trim(strip_tags($cell)); },$cells[1]);
+                if (count($cells) === 2) { continue; } // Итоги документа
                 identity_test_require(count($cells) === 7,'Неполная печатная строка');
                 $printedQty[] = voovi_decimal($cells[3]);
                 $printedGross += voovi_money_cents(str_replace(',','',$cells[6]));
             }
             $quantity = voovi_money_sql('('.implode('+',$printedQty).')=4.5');
-            identity_test_require($printedGross === 10000 && $quantity[0] === '1',
+            identity_test_require($printedGross === 10000 && $quantity[0] === '1' && count($printedQty) === 2,
                 'Реальный шаблон изменил сумму или количество позиций');
         }
+    }
+    foreach (array("price='120.00'", "ns='263A2'", "idkli='2'") as $mismatch) {
+        identity_test_query("UPDATE schet SET price='100.00',ns='263A1',idkli=''");
+        identity_test_query("UPDATE schet SET ".$mismatch." WHERE id=2");
+        $reason = '';
+        try { voovi_invoice_document_amounts($id, $pavoir, 20); }
+        catch (RuntimeException $error) { $reason = $error->getMessage(); }
+        identity_test_require(strpos($reason,'разные реквизиты или итоги') !== false,
+            'Печать объединила строки разных счетов или суммы разных редакций');
     }
 } finally {
     identity_test_query('DROP TEMPORARY TABLE tarif');
