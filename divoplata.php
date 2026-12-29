@@ -171,7 +171,8 @@ $query56362 = mysql_query("SELECT * FROM kvobop WHERE schet = '".$pavoir['rand']
 while($row12342 = mysql_fetch_array($query56362)) {
     $query56362222 = mysql_query("SELECT * FROM kvobop_tip WHERE id = ".$row12342['tip']."");
     $row123422222 = mysql_fetch_array($query56362222);
-    echo $row123422222['name_tip'];
+    echo '<span data-payment-direction="'.(int)$row123422222['tip_pay'].'" data-payment-amount="'.
+        htmlspecialchars((string)$row12342['summa'], ENT_QUOTES, 'UTF-8').'">'.$row123422222['name_tip'].'</span>';
 
 //if($row12342['tip'] == 1){
 //echo'Наличные';
@@ -227,6 +228,10 @@ echo "1.",$rwerwetrf43;
 echo " Дата завершения: ",$row12342['d'],".",$row12342['m'],".",$row12342['y'],"г. <br>";
 }
 }
+}
+if ($query56362 && !empty($schet['rand']) && (string)$pavoir['rand'] === (string)$schet['rand']) {
+    echo '<span hidden data-payments-for="'.htmlspecialchars((string)$schet['rand'], ENT_QUOTES, 'UTF-8').
+        '" data-payment-count="'.mysql_num_rows($query56362).'"></span>';
 }
 //    <option value="1">Наличные</option>
 //<option value="2">Наличные (частично)</option>

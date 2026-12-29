@@ -1700,6 +1700,16 @@ $newschetOldDetails = invoice_selection_details($newschetOldSchetOptions, $newsc
 
 <form method="post" id="schetForm">
 <input type="hidden" name="creation_token" value="<?php echo newschet_h($schetFormToken); ?>">
+<?php if (isset($_GET['rand'])) { ?>
+<div id="invoice-payment-notice" role="status">Проверяем оплату…</div>
+<?php if (!empty($pdepo['rand'])) { ?>
+<p id="invoice-edit-details" hidden>
+    <a href="<?php echo newschet_h(voovi_schet_card_url($pdepo)); ?>" target="_blank" rel="noopener">Открыть карточку счёта</a>
+    для изменения комментариев и контактов.
+</p>
+<?php } ?>
+<fieldset disabled data-invoice-edit="<?php echo newschet_h($pdepo['rand']); ?>">
+<?php } ?>
 <?php if ($konturPackageAction) { ?>
 <p class="alert alert-info"><?php echo newschet_h(voovi_kontur_package_action_label($konturPackageAction['kontur_action'])); ?> пакет Контура. Выберите тарифы Savoir для нового счёта.</p>
 <?php } ?>
@@ -2149,6 +2159,11 @@ echo '
 ?>
 
 
+<?php if (isset($_GET['rand'])) { ?>
+</div>
+</fieldset>
+<script src="/js/invoice-edit-payment.js?v=1"></script>
+<?php } ?>
 </form>
 </div>
 

@@ -154,7 +154,10 @@ echo number_format($drgdfgd, 2, '.', ' ');
 <?
 if($pavoir['kto']==$_GET['us'])
 {
-echo '<a onclick="addb()"><span class="glyphicon glyphicon-pencil" aria-hidden="true"></span> Изменить список продуктов</a>'; 
+echo '<div id="invoice-payment-notice" role="status">Проверяем оплату…</div>
+    <a hidden data-invoice-edit="'.htmlspecialchars((string)$pavoir['rand'], ENT_QUOTES, 'UTF-8').'" onclick="addb()"><span class="glyphicon glyphicon-pencil" aria-hidden="true"></span> Изменить список продуктов</a>
+    <script src="/js/cdnjs.cloudflare.com_ajax_libs_decimal.js_9.0.0_decimal.min.js"></script>
+    <script src="/js/invoice-edit-payment.js?v=1"></script>';
 echo '<a onclick="editb()"><span class="glyphicon glyphicon-cog" aria-hidden="true"></span> Изменить данные</a> ';
 }
 ?>
