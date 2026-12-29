@@ -9,15 +9,16 @@ $result1 = mysql_query($q1);
 $person1 = mysql_fetch_array($result1);
 
 // Показывать ли вкладку УПД
-$showUpdTab = false;
+$showUpdTab = (int)$person1['id'] === 24;
 
 // Показывать ли вкладку Акт
 $showAtkTab = true;
+$act970Enabled = in_array((int)$person1['id'], array(10, 12, 21, 22, 24, 25), true);
 
 $schetRes = mysql_query("SELECT nds FROM schet WHERE del = '0' AND rand = '".$_GET['rand']."' LIMIT 1");
 $schetRow = mysql_fetch_array($schetRes);
 
-if ($schetRow && $schetRow['nds'] !== '' && $schetRow['nds'] != 'vat0' && $schetRow['nds'] !== null) {
+if (!$act970Enabled && $schetRow && $schetRow['nds'] !== '' && $schetRow['nds'] != 'vat0' && $schetRow['nds'] !== null) {
 //    $showUpdTab = true;
     $showAtkTab = false;
 }
@@ -31,7 +32,7 @@ if ($schetRow && $schetRow['nds'] !== '' && $schetRow['nds'] != 'vat0' && $schet
   <li><a style="font-weight: bold;" href="#cpecif" role="tab" data-toggle="tab">Спецификация</a></li>
   <li><?php if ($showUpdTab){?><a style="font-weight: bold;" href="#upd" role="tab" data-toggle="tab">УПД</a><?php }?></li>
   <li><?php if ($showAtkTab){?><a style="font-weight: bold;" href="#akti" role="tab" data-toggle="tab">Акты</a><?php }?></li>
-  <li><?php if (!in_array($person1['id'], [4, 21, 25]) && !$showUpdTab){?><a style="font-weight: bold;" href="#tn" role="tab" data-toggle="tab">ТН</a><?php }?></li>
+  <li><?php if (!in_array($person1['id'], [4, 21, 25])){?><a style="font-weight: bold;" href="#tn" role="tab" data-toggle="tab">ТН</a><?php }?></li>
   <li><?php if (!in_array($person1['id'], [4, 21, 25])){?><a style="font-weight: bold;" href="#kakl" role="tab" data-toggle="tab">Карты клиента</a><?php }?></li>
   <li><?php if (in_array($person1['id'], [4, 21, 25])){?><a style="font-weight: bold;" href="#kvoo" role="tab" data-toggle="tab">Квитанции об опате</a><?php }?></li>
   <li><?php if (in_array($person1['id'], [4, 21, 25])){?><a style="font-weight: bold;" href="#kvnd" role="tab" data-toggle="tab">Квитанции на получение документов</a><?php }?></li>
@@ -1259,7 +1260,6 @@ echo'</td></tr>';
 
                $updPdfUrl     = VOOVI_DOC_URL . '/different/dwdocs/' . $billId . '?type=upd_pdf';
                $updPdfSigUrl  = VOOVI_DOC_URL . '/different/dwdocs/' . $billId . '?type=upd_pdf_signature';
-               $updDocxUrl    = VOOVI_DOC_URL . '/different/dwdocs/' . $billId . '?type=upd_docx';
 
                // Печать (pdf без подписи или с подписью — как тебе удобнее)
                echo '<td>';
@@ -1277,10 +1277,10 @@ echo'</td></tr>';
                    . '</a>';
                echo '</td>';
 
-               // Скачать docx
+               // Скачать PDF УПД
                echo '<td>';
-               echo '<a href="' . htmlspecialchars($updDocxUrl, ENT_QUOTES, 'UTF-8') . '" '
-                   . 'target="_blank" title="Скачать УПД (docx)">'
+               echo '<a href="' . htmlspecialchars($updPdfUrl, ENT_QUOTES, 'UTF-8') . '" '
+                   . 'target="_blank" title="Скачать УПД (PDF)">'
                    . '<span style="cursor: pointer;" class="glyphicon glyphicon-download-alt" aria-hidden="true"></span>'
                    . '</a>';
                echo '</td>';
