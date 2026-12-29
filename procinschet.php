@@ -1,13 +1,15 @@
 <?php
 # подключаем конфиг
-include 'conf.php'; 
+include 'conf.php';
+require_once __DIR__.'/schet_identity.php';
+$reportUser = voovi_schet_authenticated_user();
 
 $organizations = array();
 $savedOrgId = isset($_COOKIE['orgn']) ? intval($_COOKIE['orgn']) : 0;
 $selectedOrgId = 0;
 $defaultOrgId = 0;
 $defaultOrgPriority = 0;
-$userId = isset($_GET['id']) ? intval($_GET['id']) : 0;
+$userId = (int)$reportUser['users_id'];
 $organizationQuery = mysql_query("SELECT DISTINCT uslugi.id, uslugi.name
     FROM uslugi
     INNER JOIN users_access ON users_access.uslugi = uslugi.id
@@ -39,84 +41,55 @@ if ($defaultOrgId > 0) {
     $selectedOrgId = $defaultOrgId;
 }
 ?>
-<!-- Индикатор принадлежит основной странице (header.php), а не AJAX-фрагменту. -->
-<div class="by amt" style="
- width: 100%;
-        margin-top: 35px;
-    padding-left: 0px;
-	margin-bottom: 10px;
-">
-
-<div class='statdate' style="width:390px;float: left;">
-<select class='form-control' id="getogr">
-<option value="0"<?php if ($selectedOrgId === 0) { echo ' selected'; } ?>>Все организации</option>
-<?php foreach ($organizations as $organization): ?>
-   <option value="<?php echo intval($organization['id']); ?>"<?php if (intval($organization['id']) === $selectedOrgId) { echo ' selected'; } ?>><?php echo htmlspecialchars($organization['name'], ENT_QUOTES, 'UTF-8'); ?></option>
-<?php endforeach; ?>
-</select>
-</div>
-<div class='statdate' style="width:400px;float: left;">
-<input class="check"id="scales"name="scales" type="checkbox"style="height: 25px;
-    width: 25px;
-    margin-top: 5px;
-    padding-top: 15px;
-    margin-right: 5px;">
-<label style="position: relative;font-size: 14pt;color: #d3d3d3;font-weight: normal;bottom: 5px;" id="scalesl"for="scales">Наложить хронологический след</label>
-</div>
-</div>
-<div class="by amt" style="
- width: 100%;
-        margin-top: 35px;
-    padding-left: 0px;
-	margin-bottom: 10px;
-">
-
-<div class='statdate' style="width:390px;float: left;">
-<ul class='form-control procschet'>
-<li id="period">Период процесс</li>
-</ul>
-</div>
-<div id="periodschet">
-
-</div>
+<link rel="stylesheet" href="/css/invoice-number-copy.css">
+<link rel="stylesheet" href="/css/period-report.css?v=8">
+<div id="invoice-number-copy-status" class="sr-only" role="status" aria-atomic="true"></div>
+<script src="/js/invoice-number-copy.js?v=3"></script>
+<div class="period-report">
+    <div class="period-toolbar">
+        <div class="period-organization">
+            <svg class="period-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 21h18M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17m0-12h4a1 1 0 0 1 1 1v11M8.5 7h.1m3 0h.1m-3.2 4h.1m3 0h.1M9 21v-5h3v5"/>
+            </svg>
+            <select id="getogr" aria-label="Организация" aria-controls="periodschet">
+                <option value="0"<?php if ($selectedOrgId === 0) { echo ' selected'; } ?>>Все организации</option>
+                <?php foreach ($organizations as $organization): ?>
+                <option value="<?php echo intval($organization['id']); ?>"<?php if (intval($organization['id']) === $selectedOrgId) { echo ' selected'; } ?>><?php echo htmlspecialchars($organization['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+    </div>
+    <div id="periodschet"></div>
 </div>
 <script>
-/*ogrn=document.getElementById('getogr').value;
-if(ogrn!="")
-{
-		 ogrn=document.getElementById('getogr').value;
-	 document.getElementById('modal-shadowkube').style.display="block";
- document.getElementById('kube').style.display="block";
-$.ajax({
-				type: "GET",
-				url: "periodschet.php",
-				data: "users=<?echo $_GET['id'];?>&orgn="+ogrn+"",
-				success: function(html){
-					 $("#periodschet").html(html);	
-					  document.getElementById('modal-shadowkube').style.display="none";	
-                     document.getElementById('kube').style.display="none";
-				}
-			});
-}*/
- $('#period').click(function () {
-	 ogrn=document.getElementById('getogr').value;
-	 document.getElementById('modal-shadowkube').style.display="block";
- document.getElementById('kube').style.display="block";
-$.ajax({
-				type: "GET",
-				url: "periodschet.php",
-				data: "users=<?echo $_GET['id'];?>&orgn="+ogrn+"",
-				success: function(html){
-					 $("#periodschet").html(html);
-					 document.getElementById('modal-shadowkube').style.display="none";	
- document.getElementById('kube').style.display="none";	
-				}
-			});
-    });
-	var tool = document.getElementById('period');
+(function($) {
+    var $organization = $('#getogr');
+    var $report = $('#periodschet');
+    var pending;
 
-tool.addEventListener('click', () => {
-  tool.classList.toggle('tool');
-})
+    function loadReport() {
+        if (pending) pending.abort();
+        $report.html('<p class="period-report-note" role="status">Загрузка отчёта…</p>');
+
+        var request = $.ajax({
+            url: 'periodschet.php',
+            cache: false,
+            data: {users: <?php echo $userId; ?>, orgn: $organization.val()}
+        });
+        pending = request;
+        request.done(function(html) {
+            if (pending === request) $report.html(html);
+        }).fail(function(xhr, status) {
+            if (pending === request && status !== 'abort') {
+                $report.html('<p class="period-report-note" role="alert">Не удалось загрузить отчёт. Обновите страницу.</p>');
+            }
+        }).always(function() {
+            if (pending === request) pending = null;
+        });
+    }
+
+    $organization.on('change.period', loadReport);
+    loadReport();
+})(jQuery);
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.8.0/Chart.bundle.min.js"></script>

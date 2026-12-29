@@ -202,9 +202,7 @@ $fullName = short_name($userdata);
         }
         .company-remote-pane .by.amt,
         .company-remote-pane #tablschetog,
-        .company-remote-pane #tablosn,
-        .company-remote-pane #periodschet,
-        .company-remote-pane [id^="periodtabl"] {
+        .company-remote-pane #tablosn {
             box-sizing: border-box;
             clear: both;
             width: 100% !important;
@@ -310,55 +308,6 @@ $fullName = short_name($userdata);
             width: 190px !important;
             flex: 0 0 190px;
             padding: 0 !important;
-        }
-        .company-remote-pane .procschet {
-            width: 100%;
-            height: auto;
-            min-height: 38px;
-            margin: 0;
-            padding: 0;
-            border: 0;
-            background: transparent;
-            list-style: none;
-        }
-        .company-remote-pane .procschet li {
-            display: block;
-            width: 100%;
-            padding: 10px 12px;
-            border-radius: 6px;
-            background: #f3f7fa;
-            color: #2f6f9f;
-            font-size: 14px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .company-remote-pane.company-process-pane #periodschet > .by.amt > .by.amt {
-            display: grid;
-            grid-template-columns: minmax(150px, 1.4fr) minmax(92px, .8fr) repeat(12, minmax(70px, 1fr));
-            gap: 6px;
-            align-items: stretch;
-            margin-bottom: 8px !important;
-            overflow-x: auto;
-        }
-        .company-remote-pane.company-process-pane #periodschet .tipschet {
-            width: auto !important;
-            min-width: 0;
-            min-height: 56px;
-            margin: 0 !important;
-            padding: 8px 7px !important;
-            font-size: 13px !important;
-        }
-        .company-remote-pane.company-process-pane #periodschet .tipschet p {
-            margin: 0 0 3px;
-        }
-        .company-remote-pane.company-process-pane #periodschet .tipschet p:first-child {
-            font-size: 13px;
-            font-weight: 700;
-        }
-        .company-remote-pane.company-process-pane #periodschet .procschet li {
-            min-height: 40px;
-            padding: 8px 9px;
-            font-size: 13px;
         }
         .company-remote-pane img {
             max-width: 24px;
@@ -603,6 +552,12 @@ $fullName = short_name($userdata);
                 max-width: none !important;
             }
         }
+        /* The fixed navigation occupies two rows at tablet widths. */
+        @media (min-width: 768px) and (max-width: 1079px) {
+            .company-page:has(.company-process-pane.is-active) {
+                margin-top: 124px;
+            }
+        }
         @media (max-width: 640px) {
             .company-heading {
                 display: block;
@@ -614,6 +569,9 @@ $fullName = short_name($userdata);
                 margin-top: 68px;
                 padding-right: 12px;
                 padding-left: 12px;
+            }
+            .company-page:has(.company-process-pane.is-active) {
+                padding-inline: 24px;
             }
             .company-tabs {
                 display: grid;
@@ -774,10 +732,6 @@ $fullName = short_name($userdata);
                 cache: false,
                 success: function(html) {
                     $remotePane.html(html);
-
-                    if (url.indexOf('procinschet.php') !== -1) {
-                        $remotePane.find('#period').trigger('click');
-                    }
                 },
                 error: function() {
                     $remotePane.html('<p class="company-empty">Не удалось загрузить раздел.</p>');

@@ -1,249 +1,97 @@
-<?
-include 'conf.php'; 
-
-setcookie('orgn',$_GET['orgn'],time()+60*60*24*30, "/", VOOVI_COOKIE_DOMAIN);
-if($_COOKIE['y']=="")
-{
-	$yearc="0";
+<?php
+include 'conf.php';
+require_once __DIR__.'/period_report.php';
+require_once __DIR__.'/schet_identity.php';
+voovi_schet_authenticated_user();
+try {
+    $department=period_report_department(isset($_GET['orgn']) ? $_GET['orgn'] : '0');
+} catch (InvalidArgumentException $error) {
+    http_response_code(400);
+    exit('Некорректный отдел');
 }
-if($_COOKIE['y']!="")
-{
-	$yearc=$_COOKIE['y'];
-}	
-if($_GET['orgn']=="0")
-{
- $allogrn='';	
-}
-else
-{
-	$allogrn="uslugi.id='".$_GET['orgn']."' and ";	
-}
-//$arYears = range(2019, date('Y')+1);
-//
-//for($i=0;$i<count($arYears);$i++)
-//{
-//echo $arYears[$i];
-///*for ($m=1; $m <= 12; $m++) {
-//          echo '<li>'.$_monthsList[$m].'</li>';
-//        }*/
-//}
+setcookie('orgn',(string)$department,time()+60*60*24*30,'/',VOOVI_COOKIE_DOMAIN);
+$months=period_report_month_names();
+$shortMonths=array(1=>'Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек');
 ?>
-<style>
-.period-table-scroll {
-    cursor: grab;
-    -webkit-overflow-scrolling: touch;
-}
-.period-table-scroll.is-dragging {
-    cursor: grabbing;
-    user-select: none;
-}
-</style>
-<div class="by amt" style="float: left;
- width: 100%;
- padding-left: 0px;
- margin-bottom: 10px;
-">
-<?
-$arYears = range(date('Y'), 2018);
-$m = date(F);
-$_monthsList = array(
-"1"=>"Январь","2"=>"Февраль","3"=>"Март",
-"4"=>"Апрель","5"=>"Май", "6"=>"Июнь",
-"7"=>"Июль","8"=>"Август","9"=>"Сентябрь",
-"10"=>"Октябрь","11"=>"Ноябрь","12"=>"Декабрь");
-for($i=0;$i<count($arYears);$i++)
-{?>
-<div class="by amt" style="float: left;
- width: 100%;
- padding-left: 0px;
-">
-<div class='tipschet' style="width:390px;float: left;border-left: 1px solid #d3d3d3;padding-top: 20px;
-    padding-right: 12px;">
-<ul class='procschet'>
-<li id="periody<?echo $arYears[$i];?>"><?echo $arYears[$i]." год процесс";?></li>
-</ul>
+<div class="period-heading">
+    <h2>
+        <svg class="period-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="2"/>
+            <path d="M7 3v4m10-4v4M3 10h18m-14 4h.1m4.9 0h.1m4.9 0h.1M7 17.5h.1m4.9 0h.1"/>
+        </svg>
+        Закрытие счетов по месяцам
+    </h2>
+    <div class="period-legend">
+        <span class="period-closed">Закрыто</span>
+        <span class="period-open">Есть остаток</span>
+        <span class="period-no-bills-key">Нет счетов</span>
+    </div>
 </div>
-          <?$r = mysql_query("SELECT schet.rand, COUNT(*) as count FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id WHERE $allogrn schet.del!='1'and schet.y='".$arYears[$i]."' and schet.otk!='1' and schet.cher!='1' group by schet.rand");
-    $res = mysql_num_rows($r) ;
-	$ri = mysql_query("SELECT schet.*, COUNT(*) as count FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id WHERE $allogrn schet.del!='1'and schet.y=$arYears[$i] and schet.akt='1' and schet.otk='0' and schet.cher='0'group by schet.rand");
-    $resi = mysql_num_rows($ri) ;
-
-	if($res==$resi)
-	{
-		echo'<div class="tipschet" style="width:180px;float: left;background-color:#6FCF97;padding-top: 15px;font-size: 14pt;">';
-		  echo "Закрыт ";
-	      echo "100%";
-		  echo '</div>';
-	}
-	if($res!=$resi)
-	{
-
-		$proc=($resi*100)/$res;
-
-        if($proc>100) {
-            $proc=100;
-
-        }
-		if($proc>"0"&&$proc<"25")
-		{
-			$color="background-color:#FFFFFF";
-		}
-		if($proc>"25"&&$proc<"50")
-		{
-			$color="background-color:#85D6D1";
-		}
-		if($proc>"50"&&$proc<"75")
-		{
-			$color="background-color:#FFF850";
-		}
-		if($proc>"75"&&$proc<"100")
-		{
-			$color="background-color:#FFB366";
-		}
-		if($proc=="100")
-		{
-			$color="background-color:#85D6A7";
-		}
-        if($proc>"100")
-        {
-            $color="background-color:#85D6A7";
-        }
-		  echo'<div class="tipschet" style="width:180px;float: left;padding-top: 15px;'.$color.';font-size: 14pt;">';
-		  echo "Закрыт ";
-	      echo trim(substr($proc,0,3),'.')."%";
-		  echo '</div>';
-	}
-		  ?>
-		  
-<?
-if($arYears[$i]==date('Y'))
-	{
-		$colmonf=date('n');
-	}
-	if($arYears[$i]!=date('Y'))
-	{
-		$colmonf=12;
-	}
-for ($m=1; $m <= $colmonf; $m++) { ?>
-          <?
-		  if($m<10)
-		  {
-			  $month="0".$m;
-		  }
-		  else
-		  {
-			$month=$m;  
-		  }
-		  $rm = mysql_query("SELECT schet.rand, COUNT(*) as count FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id WHERE $allogrn schet.del!='1'and schet.y='".$arYears[$i]."' and schet.m='".$month."' and schet.otk!='1' and schet.cher!='1' group by schet.rand");
-    $resm = mysql_num_rows($rm) ;
-	$rim = mysql_query("SELECT schet.rand, COUNT(*) as count FROM `schet` left join produkti on schet.produkt=produkti.id left join uslugi on produkti.parent=uslugi.id WHERE $allogrn schet.del!='1'and schet.y='".$arYears[$i]."' and schet.m='".$month."' and schet.akt='1' group by schet.rand");
-    $resim = mysql_num_rows($rim) ;
-	if($resm==$resim)
-	{
-		echo'<div class="tipschet" style="width:120px;float: left;background-color:#6FCF97;padding-top: 5px;font-size: 14pt;">';
-		   echo '<p>'.$_monthsList[$m].'</p>';
-	      echo " 100%";
-		  echo '</div>';
-	}
-	if($resm!=$resim)
-	{
-		$proci=($resim*100)/$resm;
-        if($proci>100) {
-            $proci=100;
-
-        }
-		if($proci>"0"&&$proci<"25")
-		{
-			$color="background-color:#FFFFFF";
-		}
-		if($proci>"25"&&$proci<"50")
-		{
-			$color="background-color:#85D6D1";
-		}
-		if($proci>"50"&&$proci<"75")
-		{
-			$color="background-color:#FFF850";
-		}
-		if($proci>"75"&&$proci<"100")
-		{
-			$color="background-color:#FFB366";
-		}
-		if($proci=="100")
-		{
-			$color="background-color:#85D6A7";
-		}
-        if($proci>"100")
-        {
-            $color="background-color:#85D6A7";
-        }
-		echo'<div class="tipschet" style="width:120px;float: left;padding-top: 5px;'.$color.';font-size: 14pt;">';
-		  echo '<p>'.$_monthsList[$m].'</p>';
-	      echo " ".round($proci, 1, PHP_ROUND_HALF_ODD)."%";
-		  echo '</div>';
-	}
-
-
-		 
-		  ?>
-        <?}?>
-		<div class="period-table-scroll" id="periodtabl<?echo $arYears[$i];?>" style="display:none;float: left;clear: both;width: 100%;min-width: 100%;grid-column: 1 / -1;overflow-x: auto;box-sizing: border-box;">
-		</div>
-		<script>
-		/*var year=<?echo $yearc;?>;
-		document.getElementById('modal-shadowkube').style.display="block";
- document.getElementById('kube').style.display="block";
-		if(year!="0")
-		{
-
-		 
-     document.getElementById('periodtabl<?echo $yearc;?>').style.display="block";
-	 $.ajax({
-				type: "GET",
-				url: "periodtabl.php",
-				data: "id=<?echo $_GET['id'];?>&orgn=<?echo $_GET['orgn'];?>&y="+year+"",
-				success: function(html){
-					 $("#periodtabl<?echo $yearc;?>").html(html);
-					 document.getElementById('modal-shadowkube').style.display="none";	
-                     document.getElementById('kube').style.display="none";
-				}
-			});
-		}
-		else
-		{
-				 document.getElementById('modal-shadowkube').style.display="none";	
-                     document.getElementById('kube').style.display="none";
-		}*/
- $('#periody<?echo $arYears[$i];?>').click(function () {
-	  
-	 if( document.getElementById('periodtabl<?echo $arYears[$i];?>').style.display=="none")
-	 {
-		 document.getElementById('modal-shadowkube').style.display="block";
- document.getElementById('kube').style.display="block";
-     document.getElementById('periodtabl<?echo $arYears[$i];?>').style.display="block";
-	 $.ajax({
-				type: "GET",
-				url: "periodtabl.php",
-				data: "id=<?echo $_GET['id'];?>&orgn=<?echo $_GET['orgn'];?>&y=<?echo $arYears[$i];?>",
-				success: function(html){
-					 $("#periodtabl<?echo $arYears[$i];?>").html(html);
-                     if (window.initPeriodTableDragScroll) {
-                         window.initPeriodTableDragScroll();
-                     }
-					 document.getElementById('modal-shadowkube').style.display="none";	
-                     document.getElementById('kube').style.display="none";
-				}
-			});
-     }
-	 else
-	 {
-		document.getElementById('periodtabl<?echo $arYears[$i];?>').style.display="none"; 
-	 }
+<div class="period-calendar">
+<?php foreach (range((int)date('Y'),2018) as $year):
+    try { $report=period_report_load($year,$department,false); }
+    catch (RuntimeException $error) { echo '<p>Не удалось загрузить показатели за '.$year.' год.</p>'; continue; }
+    $progress=period_report_progress($report['totals']);
+    $hasActive=$report['totals']['counts']['active']>0;
+?>
+<div class="period-year">
+    <div class="period-line period-head" aria-hidden="true">
+        <span>Год</span>
+        <span>За год</span>
+        <?php foreach ($months as $number=>$name): ?>
+        <span><span class="period-full"><?php echo $name; ?></span><span class="period-short"><?php echo $shortMonths[$number]; ?></span></span>
+        <?php endforeach; ?>
+    </div>
+    <div class="period-line period-values">
+        <button type="button" class="period-toggle" id="periody<?php echo $year; ?>"
+                aria-controls="periodtabl<?php echo $year; ?>" aria-expanded="false"
+                aria-label="Движение счетов за <?php echo $year; ?> год">
+            <svg class="period-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            <?php echo $year; ?>
+        </button>
+        <div class="period-annual <?php echo $hasActive ? ($progress['closed'] ? 'period-closed' : 'period-open') : 'period-empty'; ?>"
+             data-period-year="<?php echo $year; ?>" data-open="<?php echo $report['totals']['counts']['open']; ?>"
+             title="Осталось счетов: <?php echo $report['totals']['counts']['open']; ?>">
+            <span class="period-annual-label">За год</span>
+            <?php echo $progress['text']; ?>
+            <?php if ($hasActive): ?>
+            <span class="period-track" aria-hidden="true"><span style="width:<?php echo str_replace(',','.',$progress['text']); ?>"></span></span>
+            <?php endif; ?>
+        </div>
+        <?php for ($month=1;$month<=period_report_visible_months($report);++$month):
+            $bucket=$report['months'][$month]; $progress=period_report_progress($bucket);
+        ?>
+        <div class="period-month <?php echo $bucket['counts']['active'] ? ($progress['closed'] ? 'period-closed' : 'period-open') : 'period-empty'; ?>"
+             data-period-month="<?php echo $year.'-'.sprintf('%02d',$month); ?>" data-open="<?php echo $bucket['counts']['open']; ?>"
+             title="<?php echo $months[$month].' '.$year.'. '.($bucket['counts']['active'] ? 'Осталось счетов: '.$bucket['counts']['open'] : $progress['text']); ?>"
+             style="--period-color:<?php echo $progress['color']; ?>">
+            <span class="period-month-label"><?php echo $shortMonths[$month]; ?></span>
+            <?php if (!$bucket['counts']['total']): ?>
+            <span class="period-no-bills" aria-hidden="true">—</span>
+            <span class="period-sr"><?php echo $progress['text']; ?></span>
+            <?php else: ?>
+            <span><?php echo $progress['text']; ?></span>
+            <?php endif; ?>
+        </div>
+        <?php endfor; ?>
+    </div>
+    <div class="period-details" id="periodtabl<?php echo $year; ?>" style="display:none"></div>
+    <script>
+    $('#periody<?php echo $year; ?>').off('click.period').on('click.period',function() {
+        var target=$('#periodtabl<?php echo $year; ?>');
+        var expanded=target.is(':visible');
+        $(this).attr('aria-expanded',expanded ? 'false' : 'true');
+        if (expanded) { target.hide(); return; }
+        $('#modal-shadowkube,#kube').show(); target.show();
+        $.ajax({type:'GET',url:'periodtabl.php',data:{orgn:<?php echo $department; ?>,y:<?php echo $year; ?>},
+            success:function(html) {target.html(html);if(window.initPeriodTableDragScroll)window.initPeriodTableDragScroll();},
+            error:function(){target.text('Не удалось загрузить таблицу. Повторите попытку.');},
+            complete:function(){$('#modal-shadowkube,#kube').hide();}
+        });
     });
-</script>
+    </script>
 </div>
-<?}
-?>
-
+<?php endforeach; ?>
 </div>
 <script>
 (function() {

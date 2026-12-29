@@ -1,6 +1,7 @@
 <?
 require_once 'conf.php';
 require_once 'schet_identity.php';
+require_once __DIR__.'/invoice_number_links.php';
 require_once 'company_invoice_filters.php';
 require_once __DIR__.'/invoice_reminder_settings.php';
 require_once __DIR__.'/product_icon.php';
@@ -42,37 +43,11 @@ function company_invoice_reminder_cell($invoice, $user)
     <?php
 }
 
-function company_invoice_number_line($number, $url, $label)
-{
-    $number = trim((string)$number);
-    $hasNumber = $number !== '' && $number !== '0';
-    if (!$hasNumber && $url === '') { return; }
-    $text = htmlspecialchars($hasNumber ? $number : $label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $title = htmlspecialchars($hasNumber ? $label.' '.$number : $label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    ?>
-    <span class="invoice-number-line">
-        <?php if ($url !== '') { ?>
-            <a href="<?php echo htmlspecialchars($url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="<?php echo $title; ?>"><?php echo $text; ?></a>
-        <?php } else { ?>
-            <span title="<?php echo $title; ?>"><?php echo $text; ?></span>
-        <?php } ?>
-        <?php if ($hasNumber) { ?>
-            <button type="button" class="invoice-number-copy" data-copy-invoice-number="<?php echo $text; ?>" aria-label="Копировать номер счёта <?php echo $text; ?>" title="Копировать номер счёта"><span class="invoice-number-copy-icon" aria-hidden="true"></span></button>
-        <?php } ?>
-    </span>
-    <?php
-}
-
 function company_invoice_numbers_cell($invoice, $style)
 {
     $invoice['ogrn'] = isset($invoice['orgh']) ? $invoice['orgh'] : $invoice['ogrn'];
     $cardUrl = voovi_schet_card_url($invoice);
-    $supplierUrl = trim((string)$invoice['url']);
-    $supplierScheme = strtolower((string)parse_url($supplierUrl, PHP_URL_SCHEME));
-    if (!in_array($supplierScheme, array('http', 'https'), true) || !filter_var($supplierUrl, FILTER_VALIDATE_URL)) {
-        $supplierUrl = '';
-    }
-    $supplierNumber = preg_replace('/^(?:сч[её]т\s*)?№\s*/iu', '', trim((string)$invoice['nomerschetks']));
+    list($supplierNumber, $supplierUrl) = company_invoice_supplier_reference($invoice['nomerschetks'], $invoice['url']);
     ?>
     <td class="invoice-number-cell" data-schet-account-ready="1" style="<?php echo htmlspecialchars($style, ENT_QUOTES, 'UTF-8'); ?>">
         <?php company_invoice_number_line($invoice['ns'], $cardUrl, 'Карточка счёта Voovi'); ?>
